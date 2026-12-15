@@ -68,7 +68,7 @@ describe("PriceAggregator", () => {
   let coinbaseFeed: MockVenueFeed;
   let binanceFeed: MockVenueFeed;
   let aggregator: PriceAggregator;
-  let mockNow: ReturnType<typeof vi.fn>;
+  let mockNow: ReturnType<typeof vi.fn<() => number>>;
 
   beforeEach(async () => {
     coinbaseFeed = new MockVenueFeed("coinbase", "BTC-USD");

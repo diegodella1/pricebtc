@@ -23,6 +23,7 @@ it("contains an idle PostgreSQL disconnect instead of crashing the market proces
 // Pi auto-deploy re-runs tests under memory pressure
 it(
   "limits public readers without database writes and renews the minute window",
+  { timeout: 30_000 },
   async () => {
     const pool = database("postgresql://localhost/unused");
     const config = bidConfig({
@@ -71,5 +72,4 @@ it(
       vi.restoreAllMocks();
     }
   },
-  { timeout: 30_000 },
 );
