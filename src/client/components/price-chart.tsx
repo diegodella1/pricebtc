@@ -1,9 +1,12 @@
-import { useId, useMemo } from "react";
+import type { Zone } from "../../shared/liquidations.js";
+import { useId, useMemo, useState } from "react";
 
 import type { HistoryPoint } from "../../shared/contracts.js";
 
 interface PriceChartProps {
   points: HistoryPoint[];
+  zones?: Zone[];
+  currency?: string;
   positive?: boolean;
   compact?: boolean;
   showVolume?: boolean;
@@ -12,6 +15,9 @@ interface PriceChartProps {
 }
 
 interface ChartGeometry {
+  bands: Array<Zone & { x: number; y: number; intensity: number }>;
+  ticks: { y: number; price: number }[];
+  samples: { x: number; y: number; point: HistoryPoint }[];
   line: string;
   area: string;
   volumes: Array<{ x: number; height: number; width: number; buyHeight: number; sellHeight: number; label: string }>;
@@ -27,7 +33,7 @@ function volumeAmount(value: string | null | undefined): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
-function getGeometry(points: HistoryPoint[], showVolume: boolean): ChartGeometry | null {
+function getGeometry(points: HistoryPoint[], showVolume: boolean, zones: Zone[]): ChartGeometry | null {
   const validPoints = points.filter(({ price }) => Number.isFinite(Number(price)));
   const values = validPoints.map(({ price }) => Number(price));
   if (values.length < 2) return null;
@@ -37,6 +43,10 @@ function getGeometry(points: HistoryPoint[], showVolume: boolean): ChartGeometry
   for (const value of values) {
     if (value < minimum) minimum = value;
     if (value > maximum) maximum = value;
+  }
+  for (const zone of zones) {
+    minimum = Math.min(minimum, zone.price);
+    maximum = Math.max(maximum, zone.price);
   }
   const spread = maximum - minimum || Math.max(Math.abs(maximum) * 0.01, 1);
 
@@ -79,13 +89,28 @@ function getGeometry(points: HistoryPoint[], showVolume: boolean): ChartGeometry
     });
   }
 
-  return { line, area, volumes };
+  const timestamps = validPoints.map(point => Date.parse(point.timestamp));
+  const peak = Math.max(...zones.map(zone => zone.weight), Number.EPSILON);
+  const bands = zones.map(zone => {
+    const index = timestamps.findIndex(time => time >= zone.time);
+    const x = coordinates[index]?.[0] ?? WIDTH - PADDING;
+    const y = PADDING + (maximum - zone.price) / spread * usablePriceHeight;
+    return { ...zone, x, y, intensity: Math.sqrt(zone.weight / peak) };
+  });
+  const ticks = Array.from({ length: 5 }, (_, i) => ({
+    y: PADDING + usablePriceHeight * i / 4,
+    price: minimum + spread * (1 - i / 4),
+  }));
+  const samples = coordinates.map(([x, y], i) => ({ x, y, point: validPoints[i] }));
+  return { line, area, volumes, bands, ticks, samples };
 }
 
-export function PriceChart({ points, positive = true, compact = false, showVolume = false, loading = false, error = null }: PriceChartProps) {
+const NO_ZONES: Zone[] = [];
+
+export function PriceChart({ points, currency, zones = NO_ZONES, positive = true, compact = false, showVolume = false, loading = false, error = null }: PriceChartProps) {
   const rawId = useId();
   const gradientId = `chart-${rawId.replaceAll(":", "")}`;
-  const geometry = useMemo(() => getGeometry(points, showVolume), [points, showVolume]);
+  const geometry = useMemo(() => getGeometry(points, showVolume, zones), [points, showVolume, zones]);
 
   if (!geometry) {
     if (loading) {
@@ -104,6 +129,7 @@ export function PriceChart({ points, positive = true, compact = false, showVolum
 
   return (
     <div className={`price-chart${compact ? " price-chart--compact" : ""}${positive ? " is-positive" : " is-negative"}${showVolume ? " price-chart--with-volume" : ""}`}>
+      {currency && <ChartScale geometry={geometry} currency={currency} />}
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label="Bitcoin price chart">
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -111,6 +137,12 @@ export function PriceChart({ points, positive = true, compact = false, showVolum
             <stop offset="1" stopColor="currentColor" stopOpacity="0" />
           </linearGradient>
         </defs>
+        {geometry.bands.map((band, index) => (
+          <rect key={index} className={`liq-${band.side}`} x={band.x} y={band.y - 0.75}
+            width={WIDTH - band.x} height={1.5} fill="currentColor" opacity={0.12 + 0.88 * band.intensity}>
+            <title>{band.side === "long" ? "Longs" : "Shorts"} · ≈ ${band.price.toFixed(0)} · {Math.round(100 * band.intensity ** 2)}% of peak weight</title>
+          </rect>
+        ))}
         <path className="price-chart__area" d={geometry.area} fill={`url(#${gradientId})`} />
         <path className="price-chart__line" d={geometry.line} vectorEffect="non-scaling-stroke" />
         {showVolume && geometry.volumes.map((vol, index) => (
@@ -124,4 +156,66 @@ export function PriceChart({ points, positive = true, compact = false, showVolum
       </svg>
     </div>
   );
+}
+
+
+function ChartScale({ geometry, currency }: { geometry: ChartGeometry; currency: string }) {
+  const { samples, ticks, bands } = geometry;
+  const [cursor, setCursor] = useState<{ index: number; y?: number }>();
+  const last = samples.length - 1;
+  const selected = cursor && samples[cursor.index];
+  const marker = selected ?? samples[last];
+  const days = Date.parse(samples[last].point.timestamp) - Date.parse(samples[0].point.timestamp) > 36 * 3_600_000;
+  const cursorY = cursor?.y;
+  const band = cursorY == null ? undefined : bands
+    .filter(item => item.x <= marker.x && Math.abs(item.y - cursorY) < 2)
+    .sort((a, b) => Math.abs(a.y - cursorY) - Math.abs(b.y - cursorY))[0];
+  const detail = marker.point;
+  const left = marker.x / WIDTH * 100;
+  const top = marker.y / HEIGHT * 100;
+  const label = (price: number) => price.toLocaleString("en-US", {
+    notation: price >= 1e7 ? "compact" : "standard", maximumFractionDigits: price >= 1e7 ? 3 : 0,
+  });
+  function inspect(event: React.PointerEvent<HTMLDivElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width * WIDTH;
+    const index = Math.round((x - PADDING) / (WIDTH - 2 * PADDING) * last);
+    setCursor({ index: Math.min(last, Math.max(0, index)), y: (event.clientY - bounds.top) / bounds.height * HEIGHT });
+  }
+  return <div className="chart-scale" role="slider" tabIndex={0} aria-label="Inspect Bitcoin price history"
+    aria-valuemin={0} aria-valuemax={last} aria-valuenow={selected ? cursor.index : last}
+    aria-valuetext={`${detail.timestamp}, ${detail.price} ${currency}`}
+    onPointerDown={inspect} onPointerMove={inspect}
+    onPointerLeave={event => { if (event.pointerType === "mouse") setCursor(undefined); }}
+    onBlur={() => setCursor(undefined)}
+    onKeyDown={event => {
+      if (event.key === "Escape") setCursor(undefined);
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next = (cursor?.index ?? last) + (event.key === "ArrowLeft" ? -1 : 1);
+      setCursor({ index: event.key === "Home" ? 0 : event.key === "End" ? last : Math.min(last, Math.max(0, next)) });
+    }}>
+    {ticks.map(({ y, price }) => <div key={y} className="chart-tick" style={{ top: y / HEIGHT * 100 + "%" }}>
+      {Math.abs(y - marker.y) > 10 && <span>{label(price)}</span>}
+    </div>)}
+    {[0, 1, 2, 3, 4].map(i => {
+      const sample = samples[Math.round(i * last / 4)];
+      return <div key={i} className={`chart-time${i % 2 ? " chart-time--minor" : ""}`} style={{ left: sample.x / WIDTH * 100 + "%" }}>
+        <span>{days ? sample.point.timestamp.slice(5, 10) : sample.point.timestamp.slice(11, 16)}</span>
+      </div>;
+    })}
+    <div className="chart-guide" style={{ top: top + "%" }}><b>{label(Number(detail.price))}</b></div>
+    <i className="chart-dot" style={{ top: top + "%", left: left + "%" }} />
+    {selected && <>
+      <div className="chart-crosshair" style={{ left: left + "%" }} />
+      <div className="chart-readout" style={left > 50 ? { left: 5 } : { right: 5 }}>
+        <span>{detail.timestamp.slice(5, 16).replace("T", " ")} UTC</span>
+        <strong>{Number(detail.price).toLocaleString("en-US", { maximumFractionDigits: 2 })} {currency}</strong>
+        {detail.volume != null && <span>Vol {Number(detail.volume).toFixed(3)} BTC</span>}
+        {detail.buyVolume != null && <span className="volume-legend__buy">Buy {Number(detail.buyVolume).toFixed(3)} BTC</span>}
+        {detail.sellVolume != null && <span className="volume-legend__sell">Sell {Number(detail.sellVolume).toFixed(3)} BTC</span>}
+        {band && <span className={`liq-${band.side}`}>{band.side === "long" ? "Longs" : "Shorts"} ≈ ${label(band.price)} · {Math.round(100 * band.intensity ** 2)}% of peak</span>}
+      </div>
+    </>}
+  </div>;
 }

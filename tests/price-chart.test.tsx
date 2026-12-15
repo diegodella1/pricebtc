@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { PriceChart } from "../src/client/components/price-chart.js";
 
@@ -42,4 +42,22 @@ it("keeps volume bars aligned when a price observation has no candle volume", ()
   expect(Number(bars[0]!.getAttribute("height"))).toBe(0);
   expect(Number(bars[1]!.getAttribute("height"))).toBeGreaterThan(Number(bars[2]!.getAttribute("height")));
   expect(Number(bars[1]!.getAttribute("x"))).toBeGreaterThan(Number(bars[0]!.getAttribute("x")));
+});
+
+it("keeps estimated levels above volume and supports keyboard inspection", () => {
+  const { container, getByRole } = render(<PriceChart currency="USD" showVolume points={[
+    { timestamp: "2026-09-21T10:00:00Z", price: "100", volume: "2" },
+    { timestamp: "2026-09-21T10:01:00Z", price: "101" },
+  ]} zones={[
+    { side: "long", time: 1, price: 90, weight: 1 },
+    { side: "short", time: 1, price: 110, weight: 2 },
+  ]} />);
+  const long = Number(container.querySelector("rect.liq-long")!.getAttribute("y"));
+  const short = Number(container.querySelector("rect.liq-short")!.getAttribute("y"));
+  expect(short).toBeLessThan(long);
+  expect(long).toBeLessThan(135);
+  const slider = getByRole("slider");
+  fireEvent.keyDown(slider, { key: "ArrowLeft" });
+  expect(slider.getAttribute("aria-valuetext")).toContain("100 USD");
+  expect(container.querySelector(".chart-readout")?.textContent).toContain("2.000 BTC");
 });

@@ -1,3 +1,4 @@
+import { fetchZones, type ZoneSnapshot } from "../shared/liquidations.js";
 import { readFile } from "node:fs/promises";
 import seoPages from "../shared/seo-pages.json";
 import { renderPriceSnapshot, renderPriceMarkdown, injectOgMeta } from "./seo.js";
@@ -213,6 +214,23 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     reply.header("Cache-Control", "no-store").header("X-Robots-Tag", "noindex, follow");
     reply.header("Link", '<https://priceb.tc/>; rel="canonical"');
     return reply.code(observation ? 200 : 503).type("text/markdown; charset=utf-8").send(renderPriceMarkdown(observation));
+  });
+
+  const futures = new Map<HistoryRange, { expires: number; data: Promise<ZoneSnapshot> }>();
+  app.get("/api/liquidation-zones", async (request, reply) => {
+    const parsed = RANGE_SCHEMA.safeParse((request.query as { range?: string }).range);
+    if (!parsed.success) return reply.code(400).send({ message: "Invalid range" });
+    const range = parsed.data;
+    let cached = futures.get(range);
+    if (!cached || cached.expires <= Date.now()) {
+      cached = { expires: Date.now() + 30_000, data: fetchZones(range, AbortSignal.timeout(8000)) };
+      futures.set(range, cached);
+    }
+    try {
+      return await cached.data;
+    } catch {
+      return reply.code(503).send({ message: "Futures data unavailable" });
+    }
   });
 
   app.get("/api/history", async (request, reply) => {

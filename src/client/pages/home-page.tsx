@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "../components/site-header.js";
 import { CurrencyChips } from "../components/currency-chips.js";
-import { PriceChart } from "../components/price-chart.js";
+import { MarketChart } from "../components/market-chart.js";
 import { useCurrencies, useLivePrice, usePriceHistory } from "../hooks/use-market.js";
 import { useAnalytics } from "../hooks/use-analytics.js";
 import { IS_STATIC_BUILD } from "../lib/api.js";
@@ -178,10 +178,10 @@ export function HomePage() {
               </div>
               <div className="chart-block">
                 <div className="chart-bar">
-                  <span>Price history</span>
+                  <span>Price history · {currency} · UTC</span>
                   <div className="pill-controls" role="group" aria-label="Chart range">{HISTORY_RANGES.map(value => <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>{value.toUpperCase()}</button>)}</div>
                 </div>
-                <div className="hero__chart"><PriceChart points={displayedPoints} positive={(telemetry?.changePercent ?? 0) >= 0} showVolume={currency === "USD"} loading={historyLoading} error={historyError} /></div>
+                <MarketChart currency={currency} range={range} points={displayedPoints} positive={(telemetry?.changePercent ?? 0) >= 0} showVolume={currency === "USD"} loading={historyLoading} error={historyError} />
                 <div className="history-link-row">
                   <a href="/price-history" className="quiet">Since launch →</a>
                 </div>
