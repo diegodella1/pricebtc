@@ -15,7 +15,7 @@ import {
 } from "../sats-bid/home.js";
 import { formatPercent, formatPrice, formatPriceVariants, formatRelativeTime, formatVolume } from "../lib/format.js";
 import { formatUtcDate, formatUtcTime, getMarketTelemetry } from "../lib/market-telemetry.js";
-import { HISTORY_RANGES, type HistoryRange } from "../../shared/widget-config.js";
+import { type HistoryRange } from "../../shared/widget-config.js";
 import siteContent from "../../shared/site-content.json";
 
 const CURRENCY_STORAGE_KEY = "pricebtc:preferences:v1";
@@ -31,6 +31,7 @@ function getInitialCurrency(): string {
 
 export function HomePage() {
   const [currency, setCurrencyState] = useState(getInitialCurrency);
+  const [wide, setWide] = useState(false);
   const [range, setRange] = useState<HistoryRange>("24h");
   const [cryptoEnabled, setCryptoEnabled] = useState(false);
   const { currencies } = useCurrencies();
@@ -125,7 +126,7 @@ export function HomePage() {
     void checkCryptoConfig();
   }, []);
 
-  const page = <div className="public-site">
+  const page = <div className="public-site market-home">
     <a className="skip-link" href="#main-content">Skip to content</a>
     <SiteHeader />
     <main id="main-content" className="public-main">
@@ -134,64 +135,54 @@ export function HomePage() {
           <h1 id="hero-title">Bitcoin price now</h1>
           <div className="market-status">
             <span className={`feed-state${live ? " is-live" : ""}`} role="status"><i aria-hidden="true" />{status}</span>
-            {relativeTime && <span className="market-time" title={price?.marketTimestamp}>Updated {relativeTime} · {venueFragment}</span>}
+            {relativeTime && <span className="market-time" title={price?.marketTimestamp}>Updated {relativeTime}</span>}
           </div>
+          <CurrencyChips value={currency} onChange={setCurrency} currencies={currencies} />
         </div>
-        <p className="market-subtitle">{marketSubtitle} <a href="/methodology">Source and methodology</a></p>
-        <CurrencyChips value={currency} onChange={setCurrency} currencies={currencies} />
         {isIndicative && (
           <p className="currency-disclaimer" role="note">
             {currency} prices use indicative exchange rates from USD. Not financial advice.
           </p>
         )}
         <div className="price-module">
-          <div className="price-sponsor-grid">
+          <div className={`price-sponsor-grid${wide || IS_STATIC_BUILD ? " is-wide" : ""}`}>
             <section className="instrument" aria-label="Bitcoin market">
-              <div className="inst-top">
-                <div>
-                  <h1>Bitcoin price now</h1>
+              <div className="instrument-overview">
+                <div className="instrument-quote">
                   <div className="quote-label">
                     <span>{currency === "USD" ? quoteLabel.primary : `BTC / ${currency}`}</span>
                     {quoteLabel.secondary && <span>{quoteLabel.secondary}</span>}
                   </div>
+                  <p className={`hero__price${formatted ? ` hero__price--${formatted.length}` : ""}`} role="group" aria-label={formatted ? `Bitcoin price ${formatted.exact}` : "Bitcoin price loading"} title={formatted?.exact}>
+                    {formatted ? <><span className="hero__price-exact">{formatted.exact}</span><span className="hero__price-compact" aria-hidden="true">{formatted.compact}</span></> : "—"}
+                  </p>
+                  <div className="quote-context">
+                    <span className={price && live ? price.change24h >= 0 ? "is-positive" : "is-negative" : ""}>{price ? formatPercent(price.change24h) : "—"} <small>24h</small></span>
+                    <span>1 USD = <strong>{satsPerDollar}</strong> sats</span>
+                    {isIndexMode && currency === "USD" && (
+                      <a className="price-method-link" href="/methodology">How we price</a>
+                    )}
+                  </div>
                 </div>
-                <div className="market-status">
-                  <span className={`feed-state${live ? " is-live" : ""}`} role="status"><i aria-hidden="true" />{status}</span>
-                  {relativeTime && <span className="market-time" title={price?.marketTimestamp}>{relativeTime} · {venueFragment}</span>}
+                <div className="kpis">
+                  <div className="kpi"><span className="kpi-label">High 24h</span><strong className="kpi-value">{price?.high24h ? formatPrice(price.high24h, currency) : "—"}</strong></div>
+                  <div className="kpi"><span className="kpi-label">Low 24h</span><strong className="kpi-value">{price?.low24h ? formatPrice(price.low24h, currency) : "—"}</strong></div>
+                  <div className="kpi"><span className="kpi-label">Vol 24h</span><strong className="kpi-value">{formatVolume(price?.volume24h ?? null)}</strong></div>
                 </div>
-              </div>
-              <p className={`hero__price${formatted ? ` hero__price--${formatted.length}` : ""}`} role="group" aria-label={formatted ? `Bitcoin price ${formatted.exact}` : "Bitcoin price loading"} title={formatted?.exact}>
-                {formatted ? <><span className="hero__price-exact">{formatted.exact}</span><span className="hero__price-compact" aria-hidden="true">{formatted.compact}</span></> : "—"}
-              </p>
-              <div className="quote-context">
-                <span className={price && live ? price.change24h >= 0 ? "is-positive" : "is-negative" : ""}>{price ? formatPercent(price.change24h) : "—"} <small>24h</small></span>
-                <span>1 USD = <strong>{satsPerDollar}</strong> sats</span>
-                {isIndexMode && currency === "USD" && (
-                  <a className="price-method-link" href="/methodology">How we price</a>
-                )}
               </div>
               {error && <p className="public-notice" role="status">{error}</p>}
-              <div className="kpis">
-                <div className="kpi"><span className="kpi-label">High 24h</span><strong className="kpi-value">{price?.high24h ? formatPrice(price.high24h, currency) : "—"}</strong></div>
-                <div className="kpi"><span className="kpi-label">Low 24h</span><strong className="kpi-value">{price?.low24h ? formatPrice(price.low24h, currency) : "—"}</strong></div>
-                <div className="kpi"><span className="kpi-label">Vol 24h</span><strong className="kpi-value">{formatVolume(price?.volume24h ?? null)}</strong></div>
-              </div>
               <div className="chart-block">
-                <div className="chart-bar">
-                  <span>Price history · {currency} · UTC</span>
-                  <div className="pill-controls" role="group" aria-label="Chart range">{HISTORY_RANGES.map(value => <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>{value.toUpperCase()}</button>)}</div>
-                </div>
-                <MarketChart currency={currency} range={range} points={displayedPoints} positive={(telemetry?.changePercent ?? 0) >= 0} showVolume={currency === "USD"} loading={historyLoading} error={historyError} />
-                <div className="history-link-row">
-                  <a href="/price-history" className="quiet">Since launch →</a>
-                </div>
+                <MarketChart currency={currency} range={range} onRange={setRange}
+                  wide={wide} onExpand={IS_STATIC_BUILD ? undefined : () => setWide(!wide)}
+                  points={displayedPoints} positive={(telemetry?.changePercent ?? 0) >= 0}
+                  showVolume={currency === "USD"} loading={historyLoading} error={historyError} />
                 {currency === "USD" && <div className="volume-legend" aria-label="Volume legend">
                   <span className="volume-legend__buy">Recorded buys: {recordedVolume ? `${recordedVolume.buy} BTC` : "—"}</span><span className="volume-legend__sell">Recorded sells: {recordedVolume ? `${recordedVolume.sell} BTC` : "—"}</span><span className="volume-legend__unknown">Unclassified</span>
-                  <p>BTC volume by initiating side on Coinbase. Grey volume has no recorded split; older intervals and gaps may be incomplete. <a href="/methodology">How it works</a></p>
+                  <a href="/methodology" title="Coinbase volume by initiating side. Gray bars include trades with no recorded split.">Volume methodology</a>
                 </div>}
                 {historyError && points.length > 0 && <p className="public-notice" role="status">History updates delayed.</p>}
-                <div className="history-summary"><span>{range.toUpperCase()} WINDOW</span><span>High <strong>{telemetry ? formatPrice(String(telemetry.high), currency) : "—"}</strong></span><span>Low <strong>{telemetry ? formatPrice(String(telemetry.low), currency) : "—"}</strong></span><span>Change <strong>{telemetry?.changePercent == null ? "—" : formatPercent(telemetry.changePercent)}</strong></span></div>
-                <details className="feed-details"><summary>About this price</summary><p>{feedDetailsExplanation}{isIndexMode && <> Full rules: <a href="/methodology">How we price</a>.</>}</p><dl><div><dt>Connection</dt><dd>{connectionState}</dd></div><div><dt>Market update</dt><dd>{formatUtcTime(price?.marketTimestamp ?? null)}</dd></div><div><dt>Received</dt><dd>{formatUtcTime(price?.receivedAt ?? null)}</dd></div><div><dt>FX updated</dt><dd>{currency === "USD" ? "Direct USD price" : formatUtcDate(price?.fxUpdatedAt ?? null)}</dd></div></dl></details>
+                <div className="history-summary"><span>{range.toUpperCase()} WINDOW</span><span>High <strong>{telemetry ? formatPrice(String(telemetry.high), currency) : "—"}</strong></span><span>Low <strong>{telemetry ? formatPrice(String(telemetry.low), currency) : "—"}</strong></span><span>Change <strong>{telemetry?.changePercent == null ? "—" : formatPercent(telemetry.changePercent)}</strong></span><a href="/price-history">Since launch →</a></div>
+                <details className="feed-details"><summary>About this price</summary><p>{venueFragment} · {marketSubtitle} <a href="/methodology">Source and methodology</a></p><p>BTC volume by initiating side on Coinbase. Grey volume has no recorded split. Older intervals and gaps may be incomplete.</p><p>{feedDetailsExplanation}{isIndexMode && <> Full rules: <a href="/methodology">How we price</a>.</>}</p><dl><div><dt>Connection</dt><dd>{connectionState}</dd></div><div><dt>Market update</dt><dd>{formatUtcTime(price?.marketTimestamp ?? null)}</dd></div><div><dt>Received</dt><dd>{formatUtcTime(price?.receivedAt ?? null)}</dd></div><div><dt>FX updated</dt><dd>{currency === "USD" ? "Direct USD price" : formatUtcDate(price?.fxUpdatedAt ?? null)}</dd></div></dl></details>
               </div>
             </section>
             <aside className="right-rail" aria-label="Sponsor inventory">

@@ -15,7 +15,7 @@ interface PriceChartProps {
 }
 
 interface ChartGeometry {
-  bands: Array<Zone & { x: number; y: number; intensity: number }>;
+  dots: Array<Zone & { x: number; y: number; intensity: number }>;
   ticks: { y: number; price: number }[];
   samples: { x: number; y: number; point: HistoryPoint }[];
   line: string;
@@ -91,7 +91,7 @@ function getGeometry(points: HistoryPoint[], showVolume: boolean, zones: Zone[])
 
   const timestamps = validPoints.map(point => Date.parse(point.timestamp));
   const peak = Math.max(...zones.map(zone => zone.weight), Number.EPSILON);
-  const bands = zones.map(zone => {
+  const dots = zones.map(zone => {
     const index = timestamps.findIndex(time => time >= zone.time);
     const x = coordinates[index]?.[0] ?? WIDTH - PADDING;
     const y = PADDING + (maximum - zone.price) / spread * usablePriceHeight;
@@ -102,7 +102,7 @@ function getGeometry(points: HistoryPoint[], showVolume: boolean, zones: Zone[])
     price: minimum + spread * (1 - i / 4),
   }));
   const samples = coordinates.map(([x, y], i) => ({ x, y, point: validPoints[i] }));
-  return { line, area, volumes, bands, ticks, samples };
+  return { line, area, volumes, dots, ticks, samples };
 }
 
 const NO_ZONES: Zone[] = [];
@@ -137,12 +137,6 @@ export function PriceChart({ points, currency, zones = NO_ZONES, positive = true
             <stop offset="1" stopColor="currentColor" stopOpacity="0" />
           </linearGradient>
         </defs>
-        {geometry.bands.map((band, index) => (
-          <rect key={index} className={`liq-${band.side}`} x={band.x} y={band.y - 0.75}
-            width={WIDTH - band.x} height={1.5} fill="currentColor" opacity={0.12 + 0.88 * band.intensity}>
-            <title>{band.side === "long" ? "Longs" : "Shorts"} · ≈ ${band.price.toFixed(0)} · {Math.round(100 * band.intensity ** 2)}% of peak weight</title>
-          </rect>
-        ))}
         <path className="price-chart__area" d={geometry.area} fill={`url(#${gradientId})`} />
         <path className="price-chart__line" d={geometry.line} vectorEffect="non-scaling-stroke" />
         {showVolume && geometry.volumes.map((vol, index) => (
@@ -160,16 +154,13 @@ export function PriceChart({ points, currency, zones = NO_ZONES, positive = true
 
 
 function ChartScale({ geometry, currency }: { geometry: ChartGeometry; currency: string }) {
-  const { samples, ticks, bands } = geometry;
-  const [cursor, setCursor] = useState<{ index: number; y?: number }>();
+  const { samples, ticks, dots } = geometry;
+  const [cursor, setCursor] = useState<{ index: number; dotIndex?: number }>();
   const last = samples.length - 1;
   const selected = cursor && samples[cursor.index];
   const marker = selected ?? samples[last];
   const days = Date.parse(samples[last].point.timestamp) - Date.parse(samples[0].point.timestamp) > 36 * 3_600_000;
-  const cursorY = cursor?.y;
-  const band = cursorY == null ? undefined : bands
-    .filter(item => item.x <= marker.x && Math.abs(item.y - cursorY) < 2)
-    .sort((a, b) => Math.abs(a.y - cursorY) - Math.abs(b.y - cursorY))[0];
+  const dot = cursor?.dotIndex == null ? undefined : dots[cursor.dotIndex];
   const detail = marker.point;
   const left = marker.x / WIDTH * 100;
   const top = marker.y / HEIGHT * 100;
@@ -179,8 +170,19 @@ function ChartScale({ geometry, currency }: { geometry: ChartGeometry; currency:
   function inspect(event: React.PointerEvent<HTMLDivElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - bounds.left) / bounds.width * WIDTH;
-    const index = Math.round((x - PADDING) / (WIDTH - 2 * PADDING) * last);
-    setCursor({ index: Math.min(last, Math.max(0, index)), y: (event.clientY - bounds.top) / bounds.height * HEIGHT });
+    const y = event.clientY - bounds.top;
+    let closest = event.pointerType === "touch" ? 18 : 10;
+    let dotIndex: number | undefined;
+    dots.forEach((item, i) => {
+      const distance = Math.hypot((item.x - x) / WIDTH * bounds.width, item.y / HEIGHT * bounds.height - y);
+      if (distance < closest) {
+        closest = distance;
+        dotIndex = i;
+      }
+    });
+    const target = dotIndex == null ? x : dots[dotIndex].x;
+    const index = Math.round((target - PADDING) / (WIDTH - 2 * PADDING) * last);
+    setCursor({ index: Math.min(last, Math.max(0, index)), dotIndex });
   }
   return <div className="chart-scale" role="slider" tabIndex={0} aria-label="Inspect Bitcoin price history"
     aria-valuemin={0} aria-valuemax={last} aria-valuenow={selected ? cursor.index : last}
@@ -204,6 +206,12 @@ function ChartScale({ geometry, currency }: { geometry: ChartGeometry; currency:
         <span>{days ? sample.point.timestamp.slice(5, 10) : sample.point.timestamp.slice(11, 16)}</span>
       </div>;
     })}
+    {dots.map((item, i) => {
+      const size = 3 + 10 * item.intensity;
+      return <i key={i} aria-hidden="true" className={`zone-dot liq-${item.side}${item === dot ? " is-inspected" : ""}`}
+        style={{ left: item.x / WIDTH * 100 + "%", top: item.y / HEIGHT * 100 + "%",
+          width: size, height: size, opacity: item === dot ? 1 : 0.36 + 0.64 * item.intensity }} />;
+    })}
     <div className="chart-guide" style={{ top: top + "%" }}><b>{label(Number(detail.price))}</b></div>
     <i className="chart-dot" style={{ top: top + "%", left: left + "%" }} />
     {selected && <>
@@ -214,7 +222,7 @@ function ChartScale({ geometry, currency }: { geometry: ChartGeometry; currency:
         {detail.volume != null && <span>Vol {Number(detail.volume).toFixed(3)} BTC</span>}
         {detail.buyVolume != null && <span className="volume-legend__buy">Buy {Number(detail.buyVolume).toFixed(3)} BTC</span>}
         {detail.sellVolume != null && <span className="volume-legend__sell">Sell {Number(detail.sellVolume).toFixed(3)} BTC</span>}
-        {band && <span className={`liq-${band.side}`}>{band.side === "long" ? "Longs" : "Shorts"} ≈ ${label(band.price)} · {Math.round(100 * band.intensity ** 2)}% of peak</span>}
+        {dot && <span className={`liq-${dot.side}`}>{dot.side === "long" ? "Longs" : "Shorts"} ≈ ${label(dot.price)} · {Math.round(100 * dot.intensity ** 2)}% of peak</span>}
       </div>
     </>}
   </div>;

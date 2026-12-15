@@ -50,12 +50,15 @@ it("keeps estimated levels above volume and supports keyboard inspection", () =>
     { timestamp: "2026-09-21T10:01:00Z", price: "101" },
   ]} zones={[
     { side: "long", time: 1, price: 90, weight: 1 },
-    { side: "short", time: 1, price: 110, weight: 2 },
+    { side: "short", time: Date.parse("2026-09-21T10:01:00Z"), price: 110, weight: 2 },
   ]} />);
-  const long = Number(container.querySelector("rect.liq-long")!.getAttribute("y"));
-  const short = Number(container.querySelector("rect.liq-short")!.getAttribute("y"));
-  expect(short).toBeLessThan(long);
-  expect(long).toBeLessThan(135);
+  const long = container.querySelector<HTMLElement>(".zone-dot.liq-long")!;
+  const short = container.querySelector<HTMLElement>(".zone-dot.liq-short")!;
+  expect(parseFloat(short.style.top)).toBeLessThan(parseFloat(long.style.top));
+  expect(parseFloat(long.style.top)).toBeLessThan(75);
+  expect(parseFloat(short.style.left)).toBeGreaterThan(parseFloat(long.style.left));
+  expect(parseFloat(short.style.width)).toBeGreaterThan(parseFloat(long.style.width));
+  expect(container.querySelector("rect.liq-short")).toBeNull();
   const slider = getByRole("slider");
   fireEvent.keyDown(slider, { key: "ArrowLeft" });
   expect(slider.getAttribute("aria-valuetext")).toContain("100 USD");
