@@ -1247,8 +1247,12 @@
   margin-top: 8px;
 }
 
+.crypto-asset-selection {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
 .crypto-identity-form,
-.crypto-asset-selection,
 .crypto-payment-details,
 .crypto-status-container {
   max-width: 680px;
@@ -1330,9 +1334,9 @@
 
 .crypto-asset-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 20px;
-  margin-bottom: 32px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
 .crypto-asset-card {

@@ -112,6 +112,7 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
       ["/bitcoin-price-widget", "Add a Bitcoin price widget to your website"],
       ["/bitcoin-obs-overlay", "Put the Bitcoin price on your OBS stream"],
       ["/studio", "Widget Studio"],
+      ["/terminal", "PRICEB.TC Terminal"],
     ]) {
       const response = await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
       if (response) assert.equal(response.status(), 200, `${path}: HTTP status`);
@@ -154,6 +155,10 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
         await expect(page.getByText(/Customize appearance/i)).toBeVisible();
         await expect(page.getByText(/Free forever · Updates live via SSE/i)).toBeVisible();
         await expect(page.locator('.preview-well')).toBeVisible();
+      }
+      if (path === "/terminal") {
+        await expect(page.locator('.terminal-grid .t-panel').first()).toBeVisible();
+        await expect(page.getByRole('button', { name: /\+ Panels/i })).toBeVisible();
       }
       console.log(`Browser OK: ${path} — ${await title.textContent()}`);
     }

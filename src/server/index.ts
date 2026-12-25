@@ -14,6 +14,7 @@ import { PlausibleService } from "./services/plausible.js";
 import { PriceAggregator } from "./services/price-aggregator.js";
 import { SseHub } from "./services/sse-hub.js";
 import { createStripeRuntime } from "./services/stripe-runtime.js";
+import { createTerminalService } from "./services/terminal-service.js";
 import { TradeVolumeService } from "./services/trade-volume.js";
 import { startBindTimeout } from "./startup-guard.js";
 import { logFatal, logStartup } from "./startup-log.js";
@@ -120,6 +121,7 @@ try {
 } catch {
   process.stderr.write("Stripe integration disabled: invalid configuration\n");
 }
+const terminal = createTerminalService(market, environment.PRICEBTC_DATA_DIR);
 const app = buildApp({ 
   market, 
   fx, 
@@ -127,6 +129,7 @@ const app = buildApp({
   dailyHistory,
   streams, 
   plausible,
+  terminal,
   bidding,
   stripe,
   dataDir: environment.PRICEBTC_DATA_DIR,

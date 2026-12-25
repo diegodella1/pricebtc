@@ -312,7 +312,6 @@ export function HomePage() {
                 </div>}
                 {historyError && points.length > 0 && <p className="public-notice" role="status">History updates delayed.</p>}
                 <div className="history-summary"><span>{range.toUpperCase()} WINDOW</span><span>High <strong>{telemetry ? formatPrice(String(telemetry.high), currency) : "—"}</strong></span><span>Low <strong>{telemetry ? formatPrice(String(telemetry.low), currency) : "—"}</strong></span><span>Change <strong>{telemetry?.changePercent == null ? "—" : formatPercent(telemetry.changePercent)}</strong></span><a href="/price-history">Daily history since launch →</a></div>
-                <BtcConverter price={numericPrice} currency={currency} />
                 <details className="feed-details"><summary>About this price</summary><p>{venueFragment} · {marketSubtitle} <a href="/methodology">Source and methodology</a></p><p>BTC volume by initiating side on Coinbase. Grey volume has no recorded split. Older intervals and gaps may be incomplete.</p><p>{feedDetailsExplanation}{isIndexMode && <> Full rules: <a href="/methodology">How we price</a>.</>}</p><dl><div><dt>Connection</dt><dd>{connectionState}</dd></div><div><dt>Market update</dt><dd>{formatUtcTime(price?.marketTimestamp ?? null)}</dd></div><div><dt>Received</dt><dd>{formatUtcTime(price?.receivedAt ?? null)}</dd></div><div><dt>FX updated</dt><dd>{currency === "USD" ? "Direct USD price" : formatUtcDate(price?.fxUpdatedAt ?? null)}</dd></div></dl></details>
               </div>
             </section>
@@ -322,17 +321,23 @@ export function HomePage() {
             </aside>
           </div>
         </div>
-        <section className="free-util" aria-label="Free Bitcoin overlay and embed">
+        <BtcConverter price={numericPrice} currency={currency} />
+        <section className="free-util" aria-label="Free Bitcoin terminal, overlay and embed">
           <div className="free-util__content">
-            <p className="free-util__eyebrow">Free utility · no account</p>
-            <p className="free-util__title">Put live BTC on your stream or site</p>
-            <p className="free-util__desc">Same live PRICEB.TC feed — free transparent OBS overlays and responsive website embeds, with no sign-up required.</p>
+            <p className="free-util__eyebrow">Free utilities · no account</p>
+            <p className="free-util__title">Open the full Bitcoin &amp; Macro Terminal — or embed on your stream</p>
+            <p className="free-util__desc">Draggable Bloomberg-style dashboard (order book, mempool fees, gold, oil, S&amp;P 500, GDP &amp; live TV) plus free OBS overlays.</p>
           </div>
           <div className="free-util__links">
-            <a className="btn-loop" href="/studio?mode=overlay">Open OBS Studio →</a>
-            <a className="quiet" href="/bitcoin-price-widget">or embed guide</a>
+            <a className="btn-loop" href="/terminal">Open Terminal →</a>
+            <a className="quiet" href="/studio?mode=overlay">OBS Studio</a>
+            <a className="quiet" href="/bitcoin-price-widget">Embed widget</a>
           </div>
         </section>
+        <div className="logo-rail-head">
+          <span>Top 21 Logo Rail · Spots #03–#07</span>
+          <a href="/sponsors#claim">Claim from $10 →</a>
+        </div>
         <div id="bid-logo-rail" className="bid-logo-rail" role="list" aria-label="Sponsor logo rail ranks 3 to 7">{!IS_STATIC_BUILD && <BidRailSlot />}</div>
         <p className="observation-description">{observationDesc} <a href="/api">Bitcoin Price API</a> · <a href="/methodology">Price source and methodology</a></p>
         <div className="market-ctas">

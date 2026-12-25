@@ -267,10 +267,7 @@ export function StudioPage() {
               </div>
 
               <div className="rail-section">
-                <label className="rail-field">
-                  <span className="rail-label">Currency</span>
-                  <CurrencySelect currencies={currencies} value={config.currency} onChange={(value) => updateConfig("currency", value)} id="studio-currency" compact />
-                </label>
+                <CurrencySelect currencies={currencies} value={config.currency} onChange={(value) => updateConfig("currency", value)} id="studio-currency" label="Currency" compact />
               </div>
 
               <div className="rail-section">

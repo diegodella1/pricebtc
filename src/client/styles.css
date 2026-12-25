@@ -264,13 +264,12 @@ a {
 
 .site-header nav a {
   padding: 0.65rem 0;
-  border-bottom: 1px solid transparent;
+  border-bottom: 0;
 }
 
 .site-header nav a:hover,
 .site-header nav a[aria-current="page"] {
-  border-color: var(--accent);
-  color: var(--solar-orange);
+  color: var(--text);
 }
 
 .site-header__actions,
