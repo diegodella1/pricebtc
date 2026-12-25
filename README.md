@@ -9,11 +9,12 @@ PRICEB.TC is a free, zero-account **Bitcoin Bloomberg Terminal**, global crypto 
 ## Key Features
 
 ### 1. Free Bitcoin Bloomberg Terminal (`/terminal`)
-12 modular, **drag-and-drop & auto-fitting** financial windows on a 12-column responsive CSS container-query grid (drag any header to reorder live, drag any right edge to resize, toggle `Auto-fit: ON/OFF`, switch presets, persist in `localStorage`, or share layouts via URL):
+13 modular, **drag-and-drop & 2D Bento auto-fitting** financial windows on a 12-column dense Bento grid (a `2x` tall panel pairs flush beside two stacked `1x` panels with zero dead space; drag headers to reorder live, drag right edges to resize width, toggle `1H/2H` height, toggle `Bento Fit: ON/OFF`, switch global quote denomination between **`USD | BTC | SATS`**, switch presets, persist in `localStorage`, or share layouts via URL):
 
 - **BTC Live Market:** Two-venue volume-weighted BTC/USD index (`Coinbase Exchange + Binance`), interactive Line & OHLC Candlestick charts (`1h / 24h / 7d`), estimated liquidation profile, 160+ currency switcher, and live sats-per-dollar.
 - **Order Book & Whale Tape:** Live Coinbase Level-2 bid/ask depth, bid/ask imbalance bar, real-time **Coinbase Premium** spread (`Coinbase - Binance`), and live trade tape highlighting whale prints (`≥ $25k`).
 - **Geopolitics & Trade Routes Monitor:** Tracks 6 strategic global maritime chokepoints (**Strait of Hormuz**, **Bab el-Mandeb / Red Sea**, **Suez Canal**, **Panama Canal**, **Strait of Malacca**, **Black Sea / Bosporus**) with honest, evidence-based `OPEN / WATCH / DISRUPTION` status derived strictly from live RSS feeds (`gCaptain Maritime`, `BBC World`, `Al Jazeera`) — every alert links directly to its source headline.
+- **Cyber, AI Threats & Crypto Hacks Monitor:** Live threat intelligence aggregating **CISA KEV** (actively exploited CVEs), `BleepingComputer`, `The Hacker News`, `Cointelegraph Hacks`, and `Rekt News` with severity tags (`CRITICAL / HIGH / INFO`) and category filters (`AI Threats`, `Crypto Hacks`, `Zero-Days / CVE`, `Breaches`).
 - **World Economies (190+ Countries):** Searchable, region-filterable, sortable **World Bank Open Data** explorer covering **190+ sovereign countries** (GDP / PBI, Inflation %, GDP Growth %) with live Bitcoin Market Cap ranked directly alongside nations, plus US Treasury yields (`US10Y`, `US5Y`) and Fear & Greed sentiment.
 - **Metals, Energy & Grains:** Gold (`XAU` + live `1 BTC in Gold oz`), Silver (`XAG`), Platinum (`PLAT`), Copper, WTI & Brent Crude Oil, Natural Gas, plus Agricultural Commodities (**Wheat**, **Corn**, **Soybeans**, **Coffee**, **Sugar**) with category filter pills (`All | Metals | Energy | Agri / Grains`).
 - **Global Indices & FX:** S&P 500 (`SPX`), Nasdaq 100 (`NDX`), Dow Jones (`DJI`), Volatility (`VIX`), US Dollar Index (`DXY`), and 160+ FX conversions.
@@ -104,5 +105,6 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for systemd hardening, Cloudflare T
 - **World Economies (190+ Countries):** [World Bank Open Data API](https://data.worldbank.org) (`NY.GDP.MKTP.CD`, `FP.CPI.TOTL.ZG`, `NY.GDP.MKTP.KD.ZG`), cached on disk.
 - **Equities, Indices & Commodities (Metals, Energy, Grains):** Indicative delayed public market quotes.
 - **Geopolitics & Trade Chokepoints:** Evidence-based RSS signal matching (`gCaptain Maritime`, `BBC World`, `Al Jazeera`); never fabricated.
+- **Cyber, AI Threats & Crypto Hacks:** Official [CISA Known Exploited Vulnerabilities (KEV)](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) JSON plus live cybersecurity/crypto RSS feeds (`BleepingComputer`, `The Hacker News`, `Cointelegraph Hacks`, `Rekt News`).
 
 All data is informational and indicative, not financial advice. Inquiries: [contact@foreign.rodeo](mailto:contact@foreign.rodeo).

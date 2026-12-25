@@ -278,6 +278,11 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
           `- ${cp.name} (${cp.region}): ${cp.status.toUpperCase()} · ${cp.shareLabel}${cp.latestHeadline ? ` · Latest: "${cp.latestHeadline.title}" (${cp.latestHeadline.source})` : ""}`,
       ),
       "",
+      `## Cyber, AI Threats & Crypto Hacks (${snap.security.counts.critical} Critical · ${snap.security.counts.aiThreat} AI · ${snap.security.counts.cryptoHack} Crypto Hacks)`,
+      ...snap.security.alerts.slice(0, 8).map(
+        (a) => `- [${a.severity.toUpperCase()} · ${a.category}] ${a.title} (${a.source})`,
+      ),
+      "",
       "Data is informational and indicative, not financial advice.",
     ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
 

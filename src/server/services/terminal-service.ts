@@ -4,6 +4,8 @@ import { join } from "node:path";
 import type { MarketSnapshot, VenueSource } from "../../shared/contracts.js";
 import type {
   OrderBookLevel,
+  SecurityCategory,
+  SecuritySeverity,
   TapeTrade,
   TerminalCountryMacro,
   TerminalDerivativesData,
@@ -13,6 +15,8 @@ import type {
   TerminalMarketQuote,
   TerminalNetworkData,
   TerminalNewsItem,
+  TerminalSecurityAlert,
+  TerminalSecurityData,
   TerminalSentimentData,
   TerminalSnapshot,
   TradeChokepointStatus,
@@ -86,6 +90,50 @@ const GEOPOLITICS_RSS_FEEDS = [
   { source: "BBC World", url: "https://feeds.bbci.co.uk/news/world/rss.xml", topic: "geopolitics" as const },
   { source: "Al Jazeera", url: "https://www.aljazeera.com/xml/rss/all.xml", topic: "geopolitics" as const },
 ];
+
+const SECURITY_RSS_FEEDS = [
+  { source: "BleepingComputer", url: "https://www.bleepingcomputer.com/feed/" },
+  { source: "The Hacker News", url: "https://feeds.feedburner.com/TheHackersNews" },
+  { source: "Cointelegraph Hacks", url: "https://cointelegraph.com/rss/tag/hacks" },
+  { source: "Rekt News", url: "https://rekt.news/rss/feed.xml" },
+];
+
+const AI_THREAT_PATTERN =
+  /\b(ai\b|llm|chatgpt|claude|gemini|openai|anthropic|deepfake|prompt injection|model poisoning|agentic|copilot|ai-powered|voice cloning|mcp server|artificial intelligence)\b/i;
+const CRYPTO_HACK_PATTERN =
+  /\b(crypto|bitcoin|btc|eth|ethereum|defi|wallet|drain|drainer|bridge|exchange|ledger|trezor|seed phrase|smart contract|rekt|solana|usdt|usdc|protocol|stolen|launder|lazarus|north korea|rug pull|exploit)\b/i;
+const ZERODAY_PATTERN =
+  /\b(cve-\d{4}-\d+|zero-day|0-day|0day|rce|remote code execution|actively exploited|cisa|kev|patch tuesday|critical flaw|privilege escalation|unpatched)\b/i;
+const CRITICAL_SIGNAL =
+  /\b(zero-day|0-day|0day|actively exploited|rce|remote code execution|drained|million stolen|\$\d+m|critical|emergency patch|mass exploit|supply chain attack|backdoor|worm)\b/i;
+const HIGH_SIGNAL =
+  /\b(hack|hacked|breach|ransomware|malware|phishing|vulnerability|cve-\d{4}|exploit|flaw|leak|leaked|prompt injection|deepfake|trojan|infostealer|botnet|attack)\b/i;
+
+export function classifySecurityItem(
+  title: string,
+  source: string,
+): { category: SecurityCategory; severity: SecuritySeverity; cveId?: string } {
+  const cveMatch = /\b(CVE-\d{4}-\d{4,7})\b/i.exec(title);
+  const cveId = cveMatch?.[1]?.toUpperCase();
+
+  let category: SecurityCategory = "breach";
+  if (AI_THREAT_PATTERN.test(title)) {
+    category = "ai-threat";
+  } else if (source === "Rekt News" || source === "Cointelegraph Hacks" || CRYPTO_HACK_PATTERN.test(title)) {
+    category = "crypto-hack";
+  } else if (cveId || ZERODAY_PATTERN.test(title)) {
+    category = "zero-day";
+  }
+
+  const severity: SecuritySeverity =
+    source === "CISA KEV" || CRITICAL_SIGNAL.test(title)
+      ? "critical"
+      : HIGH_SIGNAL.test(title) || category === "ai-threat" || category === "crypto-hack"
+        ? "high"
+        : "info";
+
+  return { category, severity, ...(cveId ? { cveId } : {}) };
+}
 
 const CHOKEPOINT_DEFS = [
   {
@@ -245,6 +293,7 @@ export class TerminalService {
   private marketsCache: CacheEntry<TerminalMarketQuote[]> | null = null;
   private countriesCache: CacheEntry<TerminalCountryMacro[]> | null = null;
   private geopoliticsCache: CacheEntry<TerminalGeopoliticsData> | null = null;
+  private securityCache: CacheEntry<TerminalSecurityData> | null = null;
   private newsCache: CacheEntry<TerminalNewsItem[]> | null = null;
   private flowCache: CacheEntry<TerminalFlowSnapshot> | null = null;
 
@@ -259,13 +308,14 @@ export class TerminalService {
     const btcSnapshot = this.getBtcSnapshot();
     const btcPriceUsd = btcSnapshot ? Number(btcSnapshot.priceUsd) : null;
 
-    const [network, derivatives, sentiment, markets, countries, geopolitics, news] = await Promise.all([
+    const [network, derivatives, sentiment, markets, countries, geopolitics, security, news] = await Promise.all([
       this.getNetwork(btcPriceUsd),
       this.getDerivatives(),
       this.getSentiment(),
       this.getMarkets(),
       this.getCountriesMacro(),
       this.getGeopolitics(),
+      this.getSecurity(),
       this.getNews(),
     ]);
 
@@ -298,6 +348,7 @@ export class TerminalService {
       gdp,
       countries,
       geopolitics,
+      security,
       news,
     };
   }
@@ -715,6 +766,113 @@ export class TerminalService {
         this.geopoliticsCache?.value ?? {
           chokepoints: assessTradeChokepoints([]),
           headlines: [],
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
+    }
+  }
+
+  private async getSecurity(): Promise<TerminalSecurityData> {
+    try {
+      return await this.cached(
+        () => this.securityCache,
+        (next) => { this.securityCache = next; },
+        5 * 60_000,
+        async () => {
+          const [kevAlerts, rssLists] = await Promise.all([
+            this.fetchJson<{
+              vulnerabilities?: Array<{
+                cveID?: string;
+                vendorProject?: string;
+                product?: string;
+                vulnerabilityName?: string;
+                dateAdded?: string;
+              }>;
+            }>("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", 6_000)
+              .then((payload) => {
+                const list = Array.isArray(payload.vulnerabilities) ? payload.vulnerabilities : [];
+                return list
+                  .filter((v) => v.cveID && v.vulnerabilityName)
+                  .sort((a, b) => (b.dateAdded ?? "").localeCompare(a.dateAdded ?? ""))
+                  .slice(0, 6)
+                  .map((v): TerminalSecurityAlert => {
+                    const cveId = String(v.cveID).toUpperCase();
+                    const label = [v.vendorProject, v.product].filter(Boolean).join(" ");
+                    const title = `${cveId} — ${label ? `${label}: ` : ""}${v.vulnerabilityName}`;
+                    const publishedAt = v.dateAdded && Number.isFinite(Date.parse(v.dateAdded))
+                      ? new Date(Date.parse(v.dateAdded)).toISOString()
+                      : null;
+                    return {
+                      id: `cisa-${cveId}`,
+                      title,
+                      url: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`,
+                      source: "CISA KEV",
+                      category: AI_THREAT_PATTERN.test(title) ? "ai-threat" : "zero-day",
+                      severity: "critical",
+                      cveId,
+                      publishedAt,
+                    };
+                  });
+              })
+              .catch(() => [] as TerminalSecurityAlert[]),
+            Promise.all(
+              SECURITY_RSS_FEEDS.map(async (feed) => {
+                try {
+                  const res = await this.fetcher(feed.url, {
+                    headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "priceb.tc/1.0" },
+                    signal: AbortSignal.timeout(5_000),
+                  });
+                  if (!res.ok) return [] as TerminalSecurityAlert[];
+                  const xml = await res.text();
+                  return parseRssHeadlines(xml, feed.source, 8).map((item, idx): TerminalSecurityAlert => {
+                    const meta = classifySecurityItem(item.title, item.source);
+                    return {
+                      id: `${feed.source.toLowerCase().replace(/\s+/g, "-")}-${idx}-${item.url.slice(-16)}`,
+                      title: item.title,
+                      url: item.url,
+                      source: item.source,
+                      category: meta.category,
+                      severity: meta.severity,
+                      ...(meta.cveId ? { cveId: meta.cveId } : {}),
+                      publishedAt: item.publishedAt,
+                    };
+                  });
+                } catch {
+                  return [] as TerminalSecurityAlert[];
+                }
+              }),
+            ),
+          ]);
+
+          const combined = [...kevAlerts, ...rssLists.flat()];
+          const seen = new Set<string>();
+          const deduped = combined.filter((item) => {
+            const key = item.url.toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+
+          deduped.sort((a, b) => (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0));
+          const alerts = deduped.slice(0, 24);
+
+          return {
+            alerts,
+            counts: {
+              critical: alerts.filter((a) => a.severity === "critical").length,
+              aiThreat: alerts.filter((a) => a.category === "ai-threat").length,
+              cryptoHack: alerts.filter((a) => a.category === "crypto-hack").length,
+              zeroDay: alerts.filter((a) => a.category === "zero-day").length,
+            },
+            updatedAt: new Date(this.now()).toISOString(),
+          };
+        },
+      );
+    } catch {
+      return (
+        this.securityCache?.value ?? {
+          alerts: [],
+          counts: { critical: 0, aiThreat: 0, cryptoHack: 0, zeroDay: 0 },
           updatedAt: new Date(this.now()).toISOString(),
         }
       );

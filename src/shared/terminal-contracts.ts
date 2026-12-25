@@ -105,6 +105,31 @@ export interface TerminalGeopoliticsData {
   updatedAt: string;
 }
 
+export type SecurityCategory = "ai-threat" | "crypto-hack" | "zero-day" | "breach";
+export type SecuritySeverity = "critical" | "high" | "info";
+
+export interface TerminalSecurityAlert {
+  id: string;
+  title: string;
+  url: string;
+  source: string;
+  category: SecurityCategory;
+  severity: SecuritySeverity;
+  cveId?: string;
+  publishedAt: string | null;
+}
+
+export interface TerminalSecurityData {
+  alerts: TerminalSecurityAlert[];
+  counts: {
+    critical: number;
+    aiThreat: number;
+    cryptoHack: number;
+    zeroDay: number;
+  };
+  updatedAt: string;
+}
+
 export interface TerminalSnapshot {
   updatedAt: string;
   btcMarketCapUsd: number | null;
@@ -116,6 +141,7 @@ export interface TerminalSnapshot {
   gdp: TerminalGdpEntry[];
   countries: TerminalCountryMacro[];
   geopolitics: TerminalGeopoliticsData;
+  security: TerminalSecurityData;
   news: TerminalNewsItem[];
 }
 

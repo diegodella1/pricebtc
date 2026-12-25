@@ -122,8 +122,8 @@
           "Every module inside /terminal is a modular window. Drag any panel header to reorder live or drag the right-edge resize handle to widen or narrow a panel. Auto-fit automatically balances every row to 12 columns and adapts each panel's internal layout so there are never empty gaps. Save your custom desk in localStorage or share it via URL."
         ],
         [
-          "Geopolitics & global maritime trade chokepoints",
-          "Track 6 strategic global trade corridors—Strait of Hormuz, Bab el-Mandeb/Red Sea, Suez Canal, Panama Canal, Strait of Malacca, and Black Sea/Bosporus—evaluated strictly from live maritime and world RSS headlines (gCaptain Maritime, BBC World, Al Jazeera). Every watch or disruption flag links directly to the source headline with zero fabricated alerts."
+          "Geopolitics, trade chokepoints & cyber/AI security intelligence",
+          "Track 6 strategic global trade corridors (Strait of Hormuz, Bab el-Mandeb/Red Sea, Suez Canal, Panama Canal, Strait of Malacca, Black Sea) evaluated strictly from live maritime & world RSS feeds, alongside a dedicated Cyber, AI Threats & Crypto Hacks monitor combining CISA KEV actively exploited CVEs, BleepingComputer, The Hacker News, Cointelegraph Hacks, and Rekt News—all quotable in USD, BTC, or Satoshis."
         ],
         [
           "World Economies (190+ countries), commodities & grains",

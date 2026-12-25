@@ -11,30 +11,36 @@ import { getMarketTelemetry } from "../lib/market-telemetry.js";
 import {
   clampCols,
   computeAutoFitLayout,
+  formatMarketQuoteInUnit,
+  formatMoneyInUnit,
+  normalizeRows,
   reorderPanels,
   resizePanelWithAutoBalance,
+  togglePanelRows,
   type PanelId,
   type PanelLayoutItem,
+  type PanelRows,
+  type QuoteUnit,
 } from "../lib/terminal-layout.js";
 import type { HistoryRange } from "../../shared/widget-config.js";
-import type { TerminalMarketQuote } from "../../shared/terminal-contracts.js";
 import "../terminal.css";
 
 type PresetId = "full" | "trader" | "macro" | "core";
 
-const PANEL_META: Record<PanelId, { title: string; tag: string; defaultCols: number }> = {
-  "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", defaultCols: 8 },
-  "order-flow": { title: "Order Book & Whale Tape", tag: "FLOW", defaultCols: 4 },
-  geopolitics: { title: "Geopolitics & Trade Routes", tag: "CHOKEPOINTS", defaultCols: 6 },
-  "macro-gdp": { title: "World Economies (190+ Countries)", tag: "WORLD BANK", defaultCols: 6 },
-  indices: { title: "Global Indices & FX", tag: "MACRO", defaultCols: 4 },
-  commodities: { title: "Metals, Energy & Grains", tag: "XAU / OIL / WHEAT", defaultCols: 4 },
-  stocks: { title: "BTC Proxies & Tech", tag: "EQUITIES", defaultCols: 4 },
-  derivatives: { title: "Derivatives & Leverage", tag: "PERPS", defaultCols: 6 },
-  onchain: { title: "Bitcoin On-Chain & Fees", tag: "MEMPOOL", defaultCols: 6 },
-  "live-tv": { title: "Live Financial TV", tag: "YOUTUBE", defaultCols: 6 },
-  "news-wire": { title: "Market News Wire", tag: "RSS", defaultCols: 6 },
-  converter: { title: "Converter & Alerts", tag: "TOOLS", defaultCols: 12 },
+const PANEL_META: Record<PanelId, { title: string; tag: string; defaultCols: number; defaultRows: PanelRows }> = {
+  "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", defaultCols: 8, defaultRows: 2 },
+  "order-flow": { title: "Order Book & Whale Tape", tag: "FLOW", defaultCols: 4, defaultRows: 1 },
+  geopolitics: { title: "Geopolitics & Trade Routes", tag: "CHOKEPOINTS", defaultCols: 6, defaultRows: 2 },
+  "macro-gdp": { title: "World Economies (190+ Countries)", tag: "WORLD BANK", defaultCols: 6, defaultRows: 2 },
+  security: { title: "Cyber, AI Threats & Hacks", tag: "CISA / SEC", defaultCols: 6, defaultRows: 2 },
+  indices: { title: "Global Indices & FX", tag: "MACRO", defaultCols: 6, defaultRows: 1 },
+  commodities: { title: "Metals, Energy & Grains", tag: "XAU / OIL / WHEAT", defaultCols: 6, defaultRows: 2 },
+  stocks: { title: "BTC Proxies & Tech", tag: "EQUITIES", defaultCols: 6, defaultRows: 1 },
+  derivatives: { title: "Derivatives & Leverage", tag: "PERPS", defaultCols: 4, defaultRows: 1 },
+  onchain: { title: "Bitcoin On-Chain & Fees", tag: "MEMPOOL", defaultCols: 4, defaultRows: 1 },
+  "live-tv": { title: "Live Financial TV", tag: "YOUTUBE", defaultCols: 6, defaultRows: 2 },
+  "news-wire": { title: "Market News Wire", tag: "RSS", defaultCols: 4, defaultRows: 1 },
+  converter: { title: "Converter & Alerts", tag: "TOOLS", defaultCols: 4, defaultRows: 1 },
 };
 
 const ALL_PANEL_IDS = Object.keys(PANEL_META) as PanelId[];
@@ -42,53 +48,54 @@ const COL_STEPS = [4, 6, 8, 12] as const;
 
 const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = {
   full: {
-    label: "Full Terminal",
+    label: "Full Bento",
     panels: [
-      { id: "btc-chart", cols: 8 },
-      { id: "order-flow", cols: 4 },
-      { id: "geopolitics", cols: 6 },
-      { id: "macro-gdp", cols: 6 },
-      { id: "indices", cols: 4 },
-      { id: "commodities", cols: 4 },
-      { id: "stocks", cols: 4 },
-      { id: "derivatives", cols: 6 },
-      { id: "onchain", cols: 6 },
-      { id: "live-tv", cols: 6 },
-      { id: "news-wire", cols: 6 },
-      { id: "converter", cols: 12 },
+      { id: "btc-chart", cols: 8, rows: 2 },
+      { id: "order-flow", cols: 4, rows: 1 },
+      { id: "onchain", cols: 4, rows: 1 },
+      { id: "geopolitics", cols: 6, rows: 2 },
+      { id: "macro-gdp", cols: 6, rows: 2 },
+      { id: "security", cols: 6, rows: 2 },
+      { id: "commodities", cols: 6, rows: 2 },
+      { id: "live-tv", cols: 6, rows: 2 },
+      { id: "indices", cols: 6, rows: 1 },
+      { id: "stocks", cols: 6, rows: 1 },
+      { id: "derivatives", cols: 4, rows: 1 },
+      { id: "converter", cols: 4, rows: 1 },
+      { id: "news-wire", cols: 4, rows: 1 },
     ],
   },
   trader: {
     label: "Trader Desk",
     panels: [
-      { id: "btc-chart", cols: 8 },
-      { id: "order-flow", cols: 4 },
-      { id: "derivatives", cols: 6 },
-      { id: "onchain", cols: 6 },
-      { id: "converter", cols: 6 },
-      { id: "news-wire", cols: 6 },
+      { id: "btc-chart", cols: 8, rows: 2 },
+      { id: "order-flow", cols: 4, rows: 1 },
+      { id: "derivatives", cols: 4, rows: 1 },
+      { id: "onchain", cols: 4, rows: 1 },
+      { id: "security", cols: 4, rows: 1 },
+      { id: "converter", cols: 4, rows: 1 },
     ],
   },
   macro: {
-    label: "Macro & Geopolitics",
+    label: "Macro & Risk",
     panels: [
-      { id: "btc-chart", cols: 6 },
-      { id: "live-tv", cols: 6 },
-      { id: "geopolitics", cols: 6 },
-      { id: "macro-gdp", cols: 6 },
-      { id: "indices", cols: 4 },
-      { id: "commodities", cols: 4 },
-      { id: "stocks", cols: 4 },
-      { id: "news-wire", cols: 12 },
+      { id: "btc-chart", cols: 6, rows: 2 },
+      { id: "live-tv", cols: 6, rows: 1 },
+      { id: "indices", cols: 6, rows: 1 },
+      { id: "geopolitics", cols: 6, rows: 2 },
+      { id: "security", cols: 6, rows: 2 },
+      { id: "macro-gdp", cols: 6, rows: 2 },
+      { id: "commodities", cols: 6, rows: 2 },
     ],
   },
   core: {
     label: "Bitcoin Core",
     panels: [
-      { id: "btc-chart", cols: 8 },
-      { id: "onchain", cols: 4 },
-      { id: "converter", cols: 6 },
-      { id: "derivatives", cols: 6 },
+      { id: "btc-chart", cols: 8, rows: 2 },
+      { id: "onchain", cols: 4, rows: 1 },
+      { id: "derivatives", cols: 4, rows: 1 },
+      { id: "security", cols: 6, rows: 1 },
+      { id: "converter", cols: 6, rows: 1 },
     ],
   },
 };
@@ -108,7 +115,7 @@ const TERMINAL_FAQ = [
   },
   {
     q: "Is this Bitcoin finance terminal really free with no account?",
-    a: "Yes. All 12 terminal panels, custom drag-and-drop layouts, presets, price alerts, and the underlying JSON endpoints (/api/terminal and /api/terminal/flow) are free with no sign-up or paywall. Layouts are stored locally in your browser and can be shared by URL.",
+    a: "Yes. All 13 terminal panels (including Cyber/AI Threats & Hacks, Geopolitics & Trade Routes, and 190+ Countries Macro), custom drag-and-drop Bento layouts, USD/BTC/SATS quoting, presets, price alerts, and the underlying JSON endpoints (/api/terminal and /api/terminal/flow) are free with no sign-up or paywall.",
   },
   {
     q: "How do drag-and-drop and auto-resizing windows work?",
@@ -137,22 +144,33 @@ const REGION_FILTERS = [
   { id: "africa", label: "Africa", pattern: /Africa/i },
 ] as const;
 
-const STORAGE_KEY = "pricebtc:terminal:layout:v3";
+const STORAGE_KEY = "pricebtc:terminal:layout:v5";
 const LEGACY_SIZE_MAP: Record<string, number> = { sm: 4, md: 6, lg: 8, full: 12 };
 
-function parseColsToken(token: string | undefined, fallback: number): number {
-  if (!token) return fallback;
-  if (token in LEGACY_SIZE_MAP) return LEGACY_SIZE_MAP[token]!;
-  const numeric = Number(token);
-  return Number.isFinite(numeric) ? clampCols(numeric) : fallback;
+function parseSizeToken(token: string | undefined, fallbackCols: number, fallbackRows: PanelRows): { cols: number; rows: PanelRows } {
+  if (!token) return { cols: fallbackCols, rows: fallbackRows };
+  if (token in LEGACY_SIZE_MAP) return { cols: LEGACY_SIZE_MAP[token]!, rows: fallbackRows };
+  const [colsStr, rowsStr] = token.toLowerCase().split("x");
+  const numericCols = Number(colsStr);
+  const numericRows = rowsStr ? Number(rowsStr) : fallbackRows;
+  return {
+    cols: Number.isFinite(numericCols) ? clampCols(numericCols) : fallbackCols,
+    rows: normalizeRows(numericRows),
+  };
 }
 
-function parseInitialLayout(): { preset: PresetId | "custom"; autoFit: boolean; panels: PanelLayoutItem[] } {
+function parseQuoteUnit(raw: string | null | undefined): QuoteUnit {
+  if (raw === "btc" || raw === "sats" || raw === "usd") return raw;
+  return "usd";
+}
+
+function parseInitialLayout(): { preset: PresetId | "custom"; autoFit: boolean; quoteUnit: QuoteUnit; panels: PanelLayoutItem[] } {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
+    const urlUnit = params.get("unit");
     const presetParam = params.get("preset") as PresetId | null;
     if (presetParam && presetParam in PRESETS) {
-      return { preset: presetParam, autoFit: true, panels: PRESETS[presetParam].panels };
+      return { preset: presetParam, autoFit: true, quoteUnit: parseQuoteUnit(urlUnit), panels: PRESETS[presetParam].panels };
     }
     const panelsParam = params.get("panels");
     if (panelsParam) {
@@ -161,51 +179,52 @@ function parseInitialLayout(): { preset: PresetId | "custom"; autoFit: boolean; 
         .map((chunk) => {
           const [id, sizeToken] = chunk.split(":");
           if (!id || !(id in PANEL_META)) return null;
-          const cols = parseColsToken(sizeToken, PANEL_META[id as PanelId].defaultCols);
-          return { id: id as PanelId, cols };
+          const meta = PANEL_META[id as PanelId];
+          const { cols, rows } = parseSizeToken(sizeToken, meta.defaultCols, meta.defaultRows);
+          return { id: id as PanelId, cols, rows };
         })
-        .filter((item): item is PanelLayoutItem => item !== null);
-      if (parsed.length > 0) return { preset: "custom", autoFit: true, panels: parsed };
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      if (parsed.length > 0) return { preset: "custom", autoFit: true, quoteUnit: parseQuoteUnit(urlUnit), panels: parsed };
     }
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const stored = JSON.parse(raw) as { preset?: PresetId | "custom"; autoFit?: boolean; panels?: Array<{ id?: string; cols?: number; size?: string }> };
+        const stored = JSON.parse(raw) as {
+          preset?: PresetId | "custom";
+          autoFit?: boolean;
+          quoteUnit?: QuoteUnit;
+          panels?: Array<{ id?: string; cols?: number; rows?: number; size?: string }>;
+        };
         if (Array.isArray(stored.panels) && stored.panels.length > 0) {
           const valid = stored.panels
-            .filter((p): p is { id: PanelId; cols?: number; size?: string } => !!p && typeof p.id === "string" && p.id in PANEL_META)
-            .map((p) => ({
-              id: p.id,
-              cols: typeof p.cols === "number" ? clampCols(p.cols) : parseColsToken(p.size, PANEL_META[p.id].defaultCols),
-            }));
-          if (valid.length > 0) return { preset: stored.preset ?? "custom", autoFit: stored.autoFit ?? true, panels: valid };
+            .filter((p): p is { id: PanelId; cols?: number; rows?: number; size?: string } => !!p && typeof p.id === "string" && p.id in PANEL_META)
+            .map((p) => {
+              const meta = PANEL_META[p.id];
+              const fallback = parseSizeToken(p.size, meta.defaultCols, meta.defaultRows);
+              return {
+                id: p.id,
+                cols: typeof p.cols === "number" ? clampCols(p.cols) : fallback.cols,
+                rows: typeof p.rows === "number" ? normalizeRows(p.rows) : fallback.rows,
+              };
+            });
+          if (valid.length > 0) {
+            return {
+              preset: stored.preset ?? "custom",
+              autoFit: stored.autoFit ?? true,
+              quoteUnit: urlUnit ? parseQuoteUnit(urlUnit) : parseQuoteUnit(stored.quoteUnit),
+              panels: valid,
+            };
+          }
         }
       }
     } catch {
       /* Fallback to default preset */
     }
+    if (urlUnit) {
+      return { preset: "full", autoFit: true, quoteUnit: parseQuoteUnit(urlUnit), panels: PRESETS.full.panels };
+    }
   }
-  return { preset: "full", autoFit: true, panels: PRESETS.full.panels };
-}
-
-function formatCompactMoney(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    notation: "compact",
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
-function formatMarketNumber(quote: TerminalMarketQuote): string {
-  if (quote.category === "rate") return `${quote.price.toFixed(2)}%`;
-  const prefix = quote.category !== "index" && quote.currency === "USD" ? "$" : "";
-  const formatted = quote.price.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${prefix}${formatted}${quote.unit ?? ""}`;
+  return { preset: "full", autoFit: true, quoteUnit: "usd", panels: PRESETS.full.panels };
 }
 
 function parseYoutubeCustom(input: string): string | null {
@@ -237,6 +256,7 @@ export function TerminalPage() {
   const initial = useMemo(() => parseInitialLayout(), []);
   const [preset, setPreset] = useState<PresetId | "custom">(initial.preset);
   const [autoFit, setAutoFit] = useState<boolean>(initial.autoFit);
+  const [quoteUnit, setQuoteUnit] = useState<QuoteUnit>(initial.quoteUnit);
   const [panels, setPanels] = useState<PanelLayoutItem[]>(initial.panels);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [maximized, setMaximized] = useState<PanelId | null>(null);
@@ -254,6 +274,7 @@ export function TerminalPage() {
   const [countryRegion, setCountryRegion] = useState<(typeof REGION_FILTERS)[number]["id"]>("all");
   const [countrySort, setCountrySort] = useState<"gdp" | "inflation" | "growth">("gdp");
   const [geoTopic, setGeoTopic] = useState<"all" | "maritime" | "geopolitics">("all");
+  const [secFilter, setSecFilter] = useState<"all" | "ai-threat" | "crypto-hack" | "zero-day" | "breach">("all");
   const [tvChannel, setTvChannel] = useState<string>("bloomberg");
   const [tvActive, setTvActive] = useState(false);
   const [customTvInput, setCustomTvInput] = useState("");
@@ -270,6 +291,16 @@ export function TerminalPage() {
 
   const live = connectionState === "live" && price?.status === "live";
   const numericPrice = price && Number.isFinite(Number(price.price)) ? Number(price.price) : null;
+  const btcPriceUsd = price && Number.isFinite(Number(price.priceUsd)) && Number(price.priceUsd) > 0 ? Number(price.priceUsd) : null;
+  const satsPerUsd = btcPriceUsd ? Math.round(100_000_000 / btcPriceUsd) : null;
+  const formatCompactMoney = useCallback(
+    (value: number | null | undefined) => formatMoneyInUnit(value, quoteUnit, btcPriceUsd),
+    [quoteUnit, btcPriceUsd],
+  );
+  const formatMarketNumber = useCallback(
+    (quote: Parameters<typeof formatMarketQuoteInUnit>[0]) => formatMarketQuoteInUnit(quote, quoteUnit, btcPriceUsd),
+    [quoteUnit, btcPriceUsd],
+  );
   const displayedPoints = useMemo(
     () => (!price || !points.length ? points : [...points, { timestamp: price.marketTimestamp, price: price.price }]),
     [points, price],
@@ -278,11 +309,11 @@ export function TerminalPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ preset, autoFit, panels }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ preset, autoFit, quoteUnit, panels }));
     } catch {
       /* Storage optional */
     }
-  }, [preset, autoFit, panels]);
+  }, [preset, autoFit, quoteUnit, panels]);
 
   useEffect(() => {
     if (!price) return;
@@ -321,8 +352,13 @@ export function TerminalPage() {
         if (prev.length === 1) return prev;
         return prev.filter((p) => p.id !== id);
       }
-      return [...prev, { id, cols: PANEL_META[id].defaultCols }];
+      return [...prev, { id, cols: PANEL_META[id].defaultCols, rows: PANEL_META[id].defaultRows }];
     });
+  }, []);
+
+  const toggleHeight = useCallback((id: PanelId) => {
+    setPreset("custom");
+    setPanels((prev) => togglePanelRows(prev, id));
   }, []);
 
   const cycleSize = useCallback((id: PanelId) => {
@@ -386,8 +422,8 @@ export function TerminalPage() {
   }, []);
 
   const shareLayout = async () => {
-    const encoded = panels.map((p) => `${p.id}:${p.cols}`).join(",");
-    const url = `${window.location.origin}/terminal?panels=${encodeURIComponent(encoded)}`;
+    const encoded = panels.map((p) => `${p.id}:${p.cols}x${normalizeRows(p.rows)}`).join(",");
+    const url = `${window.location.origin}/terminal?panels=${encodeURIComponent(encoded)}&unit=${quoteUnit}`;
     try {
       await navigator.clipboard.writeText(url);
       setSharedCopied(true);
@@ -419,6 +455,13 @@ export function TerminalPage() {
     if (geoTopic === "all") return all;
     return all.filter((h) => h.topic === geoTopic);
   }, [terminal?.geopolitics?.headlines, geoTopic]);
+
+  const securityAlerts = useMemo(() => terminal?.security?.alerts ?? [], [terminal?.security?.alerts]);
+  const securityCounts = terminal?.security?.counts;
+  const filteredSecurityAlerts = useMemo(
+    () => (secFilter === "all" ? securityAlerts : securityAlerts.filter((a) => a.category === secFilter)),
+    [securityAlerts, secFilter],
+  );
 
   const allCountries = useMemo(() => {
     if (terminal?.countries?.length) return terminal.countries;
@@ -504,14 +547,24 @@ export function TerminalPage() {
           <>
             <div className="t-btc-head">
               <div>
-                <div className="t-btc-price">{price ? formatPrice(price.price, currency) : "—"}</div>
+                <div className="t-btc-price">
+                  {quoteUnit === "sats" && satsPerUsd
+                    ? `${satsPerUsd.toLocaleString("en-US")} sats / $1`
+                    : price
+                      ? formatPrice(price.price, currency)
+                      : "—"}
+                </div>
                 <div className="t-btc-meta">
                   <span className={price && price.change24h >= 0 ? "is-positive" : "is-negative"}>
                     {price ? `${formatPercent(price.change24h)} 24h` : "—"}
                   </span>
-                  <span>
-                    1 USD = <strong>{price && Number(price.priceUsd) > 0 ? Math.round(100_000_000 / Number(price.priceUsd)).toLocaleString("en-US") : "—"}</strong> sats
-                  </span>
+                  {quoteUnit === "sats" ? (
+                    <span>1 BTC = <strong>{price ? formatPrice(price.price, currency) : "—"}</strong></span>
+                  ) : (
+                    <span>
+                      1 USD = <strong>{satsPerUsd ? satsPerUsd.toLocaleString("en-US") : "—"}</strong> sats
+                    </span>
+                  )}
                   {price?.high24h && <span>H {formatPrice(price.high24h, currency)}</span>}
                   {price?.low24h && <span>L {formatPrice(price.low24h, currency)}</span>}
                 </div>
@@ -693,6 +746,75 @@ export function TerminalPage() {
               </div>
             ) : (
               <p className="t-muted-note">{terminalLoading ? "Loading maritime & geopolitical wire…" : "No headlines matching this filter right now."}</p>
+            )}
+          </>
+        );
+
+      case "security":
+        return (
+          <>
+            <div className="t-premium-bar">
+              <span>Live Threat Intel (CISA KEV · BleepingComputer · THN · Rekt)</span>
+              <strong className={securityCounts && securityCounts.critical > 0 ? "is-negative" : "is-positive"}>
+                {securityCounts
+                  ? `${securityCounts.critical} CRIT · ${securityCounts.aiThreat} AI · ${securityCounts.cryptoHack} HACKS`
+                  : "Syncing feeds…"}
+              </strong>
+            </div>
+            <div className="t-filter-pills" role="group" aria-label="Filter security threats by category">
+              {([
+                ["all", "All"],
+                ["ai-threat", "AI Threats"],
+                ["crypto-hack", "Crypto Hacks"],
+                ["zero-day", "Zero-Days / CVE"],
+                ["breach", "Breaches"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={secFilter === key}
+                  onClick={() => setSecFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {filteredSecurityAlerts.length > 0 ? (
+              <div className="t-sec-list">
+                {filteredSecurityAlerts.map((alert) => (
+                  <a
+                    key={alert.id}
+                    href={alert.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`t-sec-item is-${alert.severity}`}
+                  >
+                    <div className="t-sec-item__top">
+                      <span className={`t-sec-badge is-${alert.severity}`}>
+                        {alert.severity === "critical" ? "CRITICAL" : alert.severity === "high" ? "HIGH" : "INFO"}
+                      </span>
+                      <span className="t-sec-cat">
+                        {alert.category === "ai-threat"
+                          ? "AI THREAT"
+                          : alert.category === "crypto-hack"
+                            ? "CRYPTO HACK"
+                            : alert.category === "zero-day"
+                              ? "ZERO-DAY / CVE"
+                              : "BREACH"}
+                      </span>
+                      {alert.cveId && <span className="t-sec-cve">{alert.cveId}</span>}
+                      <span className="t-sec-src">
+                        {alert.source}{alert.publishedAt ? ` · ${formatRelativeTime(alert.publishedAt)}` : ""}
+                      </span>
+                    </div>
+                    <strong>{alert.title}</strong>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="t-muted-note">
+                {terminalLoading ? "Loading live cyber, AI & crypto security feeds…" : "No alerts matching this category right now."}
+              </p>
             )}
           </>
         );
@@ -1062,26 +1184,26 @@ export function TerminalPage() {
           {spx && (
             <span className="ribbon-item">
               <span>SPX</span>
-              <strong>{spx.price.toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong>
+              <strong>{formatMarketNumber(spx)}</strong>
               {spx.changePercent != null && <em className={spx.changePercent >= 0 ? "is-positive" : "is-negative"}>{formatPercent(spx.changePercent)}</em>}
             </span>
           )}
           {gold && (
             <span className="ribbon-item">
               <span>GOLD</span>
-              <strong>${gold.price.toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong>
+              <strong>{formatMarketNumber(gold)}</strong>
             </span>
           )}
           {wti && (
             <span className="ribbon-item">
               <span>WTI</span>
-              <strong>${wti.price.toFixed(2)}</strong>
+              <strong>{formatMarketNumber(wti)}</strong>
             </span>
           )}
           {wheat && (
             <span className="ribbon-item">
               <span>WHEAT</span>
-              <strong>{wheat.price.toFixed(0)}¢</strong>
+              <strong>{formatMarketNumber(wheat)}</strong>
             </span>
           )}
           {dxy && (
@@ -1099,6 +1221,14 @@ export function TerminalPage() {
                   : watchRoutesCount > 0
                     ? `${watchRoutesCount} WATCH`
                     : `${chokepoints.length}/${chokepoints.length} CLEAR`}
+              </strong>
+            </span>
+          )}
+          {securityCounts && (
+            <span className="ribbon-item">
+              <span>SEC</span>
+              <strong className={securityCounts.critical > 0 ? "is-negative" : "is-positive"}>
+                {securityCounts.critical} CRIT · {securityCounts.aiThreat} AI
               </strong>
             </span>
           )}
@@ -1132,14 +1262,31 @@ export function TerminalPage() {
           </div>
 
           <div className="terminal-bar__right">
+            <div className="terminal-unit-toggle" role="group" aria-label="Quote denomination unit">
+              {([
+                ["usd", "USD"],
+                ["btc", "BTC"],
+                ["sats", "SATS"],
+              ] as const).map(([unitKey, label]) => (
+                <button
+                  key={unitKey}
+                  type="button"
+                  aria-pressed={quoteUnit === unitKey}
+                  onClick={() => setQuoteUnit(unitKey)}
+                  title={`Price global markets, commodities & world GDP in ${label}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               className={`terminal-btn${autoFit ? " terminal-btn--accent" : ""}`}
               aria-pressed={autoFit}
               onClick={() => setAutoFit((v) => !v)}
-              title="Automatically resize panels so every row fills 100% width with zero gaps"
+              title="Automatically pack and fit Bento panels so every row fills 100% with zero dead gaps"
             >
-              Auto-fit: {autoFit ? "ON" : "OFF"}
+              Bento Fit: {autoFit ? "ON" : "OFF"}
             </button>
             <button
               type="button"
@@ -1187,12 +1334,17 @@ export function TerminalPage() {
           {computedPanels.map((item, idx) => {
             const meta = PANEL_META[item.id];
             const isMax = maximized === item.id;
-            const panelStyle = { "--panel-cols": String(item.effectiveCols) } as CSSProperties;
+            const panelStyle = {
+              "--panel-col-start": String(item.colStart),
+              "--panel-row-start": String(item.rowStart),
+              "--panel-cols": String(item.effectiveCols),
+              "--panel-rows": String(item.rows),
+            } as CSSProperties;
             return (
               <section
                 key={item.id}
                 style={panelStyle}
-                className={`t-panel${dragId === item.id ? " is-dragging" : ""}${dropTargetId === item.id ? " is-drop-target" : ""}${resizingId === item.id ? " is-resizing" : ""}${isMax ? " is-maximized" : ""}`}
+                className={`t-panel${item.rows === 2 ? " is-tall" : ""}${dragId === item.id ? " is-dragging" : ""}${dropTargetId === item.id ? " is-drop-target" : ""}${resizingId === item.id ? " is-resizing" : ""}${isMax ? " is-maximized" : ""}`}
                 aria-label={meta.title}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -1238,8 +1390,11 @@ export function TerminalPage() {
                   <div className="t-panel__actions">
                     <button type="button" onClick={() => nudgePanel(item.id, -1)} disabled={idx === 0} title="Move earlier" aria-label={`Move ${meta.title} up`}>↑</button>
                     <button type="button" onClick={() => nudgePanel(item.id, 1)} disabled={idx === computedPanels.length - 1} title="Move later" aria-label={`Move ${meta.title} down`}>↓</button>
-                    <button type="button" onClick={() => cycleSize(item.id)} title="Cycle panel width (4 / 6 / 8 / 12 cols)" aria-label={`Resize ${meta.title}`}>
+                    <button type="button" onClick={() => cycleSize(item.id)} title="Cycle panel width (4 / 6 / 8 / 12 cols)" aria-label={`Resize width of ${meta.title}`}>
                       {item.effectiveCols}/12
+                    </button>
+                    <button type="button" onClick={() => toggleHeight(item.id)} title="Toggle Bento height (1x normal / 2x tall)" aria-label={`Toggle height of ${meta.title}`}>
+                      {item.rows}H
                     </button>
                     <button type="button" onClick={() => setMaximized(isMax ? null : item.id)} title={isMax ? "Restore panel" : "Maximize panel"} aria-label={isMax ? `Restore ${meta.title}` : `Maximize ${meta.title}`}>
                       {isMax ? "⤡" : "⤢"}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   assessTradeChokepoints,
+  classifySecurityItem,
   estimateCirculatingBtc,
   parseRssHeadlines,
   TerminalService,
@@ -67,6 +68,22 @@ describe("TerminalService helpers", () => {
     expect(panama?.headlineCount).toBe(1);
     expect(hormuz?.status).toBe("normal");
     expect(hormuz?.latestHeadline).toBeNull();
+  });
+
+  it("classifies AI threats, crypto hacks, and CISA/CVE zero-days accurately", () => {
+    expect(classifySecurityItem("New prompt injection attack targets enterprise LLM agents", "BleepingComputer")).toEqual({
+      category: "ai-threat",
+      severity: "high",
+    });
+    expect(classifySecurityItem("DeFi bridge drained for $42M in smart contract exploit", "Rekt News")).toEqual({
+      category: "crypto-hack",
+      severity: "critical",
+    });
+    expect(classifySecurityItem("Emergency patch for actively exploited CVE-2026-4242 RCE flaw", "The Hacker News")).toEqual({
+      category: "zero-day",
+      severity: "critical",
+      cveId: "CVE-2026-4242",
+    });
   });
 
   it("filters World Bank regional aggregates and merges GDP, inflation, and growth for sovereign countries", async () => {

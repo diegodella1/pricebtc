@@ -4,9 +4,9 @@
 
 ## Free Bitcoin Bloomberg Terminal & Crypto Finance Dashboard
 
-- [PRICEB.TC Terminal](https://priceb.tc/terminal): Free modular drag-and-drop crypto finance terminal with 12 auto-fitting windows (BTC/USD spot & candles, Coinbase Level-2 order book & whale tape, Coinbase Premium, Geopolitics & Global Trade Chokepoints for Hormuz/Red Sea/Suez/Panama/Malacca/Black Sea, 190+ countries World Bank GDP/inflation/growth explorer vs BTC market cap, mempool fees & halving, Binance Futures funding & open interest, S&P 500/Nasdaq/DXY, Gold/Silver/Platinum/Oil/Wheat/Corn/Soybeans/Coffee/Sugar, BTC stocks, RSS news wire, and on-demand live financial TV).
+- [PRICEB.TC Terminal](https://priceb.tc/terminal): Free modular drag-and-drop 2D Bento crypto finance terminal with 13 auto-fitting windows and live USD/BTC/SATS quote switching (BTC/USD spot & candles, Coinbase Level-2 order book & whale tape, Coinbase Premium, Geopolitics & Global Trade Chokepoints, Cyber/AI Threats & Crypto Hacks via CISA KEV + security feeds, 190+ countries World Bank GDP/inflation/growth explorer vs BTC market cap, mempool fees & halving, Binance Futures funding & open interest, S&P 500/Nasdaq/DXY, Gold/Silver/Platinum/Oil/Wheat/Corn/Soybeans/Coffee/Sugar, BTC stocks, RSS news wire, and on-demand live financial TV).
 - [Free Bitcoin Bloomberg Terminal Guide](https://priceb.tc/bitcoin-bloomberg-terminal): Architecture, modules, data provenance, and zero-paywall overview.
-- [Terminal Live JSON](https://priceb.tc/api/terminal): Consolidated Bitcoin on-chain, derivatives, sentiment, global markets, metals/energy/grains, 190+ countries World Bank macro, geopolitics & trade chokepoints, and news wire JSON (no API key).
+- [Terminal Live JSON](https://priceb.tc/api/terminal): Consolidated Bitcoin on-chain, derivatives, sentiment, global markets, metals/energy/grains, 190+ countries World Bank macro, geopolitics & trade chokepoints, cyber/AI/crypto security alerts, and news wire JSON (no API key).
 - [Order Book & Whale Flow JSON](https://priceb.tc/api/terminal/flow): Live Coinbase depth, recent trades, and Coinbase Premium spread.
 - [Terminal Markdown Snapshot](https://priceb.tc/terminal.md): Timestamped Markdown summary of Bitcoin, macro markets, grains/commodities, world economies, trade chokepoints, and on-chain metrics for LLM/agent retrieval.
 

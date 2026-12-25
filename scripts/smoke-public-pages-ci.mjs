@@ -10,6 +10,58 @@ import { verifyPublicPages } from "./smoke-public-pages.mjs";
 process.env.PRICEBTC_FRONTEND_DIR = resolve(process.argv[2] ?? "dist/client");
 const directory = await mkdtemp(join(tmpdir(), "pricebtc-browser-ci-"));
 const timestamp = () => new Date().toISOString();
+const terminalFixture = {
+  getSnapshot: async () => ({
+    updatedAt: timestamp(),
+    btcMarketCapUsd: 1_800_000_000_000,
+    btcInGoldOz: 34.5,
+    network: {
+      blockHeight: 890_000,
+      fees: { fastest: 8, halfHour: 6, hour: 4, economy: 2, fastestUsd: 1.01 },
+      difficulty: { progressPercent: 45.2, difficultyChange: 1.4, remainingBlocks: 1100 },
+      hashrateEh: 760.5,
+      supply: { circulating: 19_843_750, max: 21_000_000, percentMined: 94.49, nextHalvingBlock: 1_050_000, blocksToHalving: 160_000, estHalvingDays: 1111 },
+      source: "mempool.space",
+      updatedAt: timestamp(),
+    },
+    derivatives: null,
+    sentiment: { value: 62, label: "Greed", source: "alternative.me", updatedAt: timestamp() },
+    markets: [
+      { symbol: "^GSPC", displaySymbol: "SPX", name: "S&P 500", category: "index", price: 6000, changePercent: 0.4, currency: "USD", delayed: true },
+      { symbol: "GC=F", displaySymbol: "XAU", name: "Gold", category: "commodity", subCategory: "metal", price: 2650, changePercent: 0.2, currency: "USD", unit: "/oz", delayed: true },
+      { symbol: "ZW=F", displaySymbol: "WHEAT", name: "Wheat (CBOT)", category: "commodity", subCategory: "agriculture", price: 540, changePercent: -0.3, currency: "USX", unit: "¢/bu", delayed: true },
+    ],
+    gdp: [{ code: "USA", country: "United States", gdpUsd: 29_000_000_000_000, year: "2024" }],
+    countries: [{ code: "USA", iso2: "US", country: "United States", region: "North America", gdpUsd: 29_000_000_000_000, gdpYear: "2024", inflationPercent: 2.9, inflationYear: "2024", gdpGrowthPercent: 2.8, growthYear: "2024" }],
+    geopolitics: {
+      chokepoints: [{ id: "hormuz", name: "Strait of Hormuz", region: "Persian Gulf", shareLabel: "~20% global oil & LNG", keyGoods: "Crude oil, LNG", status: "normal", headlineCount: 0, latestHeadline: null }],
+      headlines: [],
+      updatedAt: timestamp(),
+    },
+    security: {
+      alerts: [{ id: "cisa-cve-2026-0001", title: "CVE-2026-0001 — Sample Actively Exploited Flaw", url: "https://nvd.nist.gov/vuln/detail/CVE-2026-0001", source: "CISA KEV", category: "zero-day", severity: "critical", cveId: "CVE-2026-0001", publishedAt: timestamp() }],
+      counts: { critical: 1, aiThreat: 0, cryptoHack: 0, zeroDay: 1 },
+      updatedAt: timestamp(),
+    },
+    news: [],
+  }),
+  getFlow: async () => ({
+    updatedAt: timestamp(),
+    source: "coinbase",
+    coinbasePremiumUsd: 12.5,
+    coinbasePremiumPercent: 0.0139,
+    orderBook: {
+      bids: [{ price: 89995, size: 1.2, total: 1.2 }],
+      asks: [{ price: 90005, size: 0.8, total: 0.8 }],
+      bidTotalBtc: 1.2,
+      askTotalBtc: 0.8,
+      bidRatioPercent: 60,
+      spreadUsd: 10,
+    },
+    trades: [],
+  }),
+};
+
 const app = buildApp({
   market: {
     getState: () => "live",
@@ -25,6 +77,7 @@ const app = buildApp({
     { timestamp: timestamp(), price: "90000", volume: "20" },
   ] }) },
   streams: { getClientCount: () => 0, open: (_request, reply) => reply.code(503).send({ code: "CI_STREAM_DISABLED" }) },
+  terminal: terminalFixture,
   plausible: new PlausibleService(), dataDir: directory, logger: false,
 });
 
@@ -33,5 +86,5 @@ try {
   await verifyPublicPages(base, { offline: true });
 } finally {
   await app.close();
-  await rm(directory, { recursive: true, force: true });
+  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
