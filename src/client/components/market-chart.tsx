@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { fetchZones, groupZones, type ZoneSnapshot } from "../../shared/liquidations.js";
 import { HISTORY_RANGES, type HistoryRange } from "../../shared/widget-config.js";
 import { IS_STATIC_BUILD } from "../lib/api.js";
-import { PriceChart } from "./price-chart.js";
+import { PriceChart, type ChartDisplayMode } from "./price-chart.js";
 
 async function loadZones(range: HistoryRange, signal: AbortSignal): Promise<ZoneSnapshot> {
   if (IS_STATIC_BUILD) return fetchZones(range, signal);
@@ -41,6 +41,9 @@ type MarketChartProps = ComponentProps<typeof PriceChart> & {
 
 export function MarketChart({ range, onRange, wide, onExpand, ...chart }: MarketChartProps) {
   const [enabled, setEnabled] = useState(true);
+  const [chartType, setChartType] = useState<ChartDisplayMode>("line");
+  const hasOhlc = chart.points.some((p) => p.open != null && p.high != null && p.low != null);
+  const activeChartType: ChartDisplayMode = chartType === "candles" && hasOhlc ? "candles" : "line";
   const visible = enabled && !!chart.showVolume;
   const snapshot = useZones(range, visible);
   const spot = Number(chart.points.at(-1)?.price);
@@ -54,6 +57,12 @@ export function MarketChart({ range, onRange, wide, onExpand, ...chart }: Market
         {HISTORY_RANGES.map(value => <button key={value} type="button" aria-pressed={range === value}
           onClick={() => onRange(value)}>{value.toUpperCase()}</button>)}
       </div>
+      {hasOhlc && (
+        <div className="pill-controls pill-controls--chart-mode" role="group" aria-label="Chart display mode">
+          <button type="button" aria-pressed={activeChartType === "line"} onClick={() => setChartType("line")}>Line</button>
+          <button type="button" aria-pressed={activeChartType === "candles"} onClick={() => setChartType("candles")}>Candles</button>
+        </div>
+      )}
       <span>{chart.currency} · UTC</span>
       {chart.showVolume && <button type="button" className="zone-switch" aria-pressed={enabled} onClick={() => setEnabled(!enabled)}>
         <i aria-hidden="true" />Longs / Shorts
@@ -78,13 +87,13 @@ export function MarketChart({ range, onRange, wide, onExpand, ...chart }: Market
       })}
     </div>}
     <div className={`hero__chart${zones.length ? " has-zones" : ""}`}>
-      <PriceChart key={range + chart.currency} {...chart} zones={zones} />
+      <PriceChart key={range + chart.currency} {...chart} chartType={activeChartType} zones={zones} />
     </div>
     {visible && snapshot && zones.length > 0 && <div className="liq-summary">
       <details>
         <summary>How to read the map · {new Date(snapshot.latest).toISOString().slice(11, 16)} UTC</summary>
         Each dot marks an estimated liquidation price at the time of an increase in Binance BTCUSDT futures open interest.
-        Larger, brighter dots indicate larger increases. The summary groups nearby prices.
+        Larger, brighter dots and longer right-edge liquidity bars indicate heavier open-interest clusters.
         Figures show the strongest zone on each side and its distance from spot, treating USDT as USD.
         We assume equal 50× and 100× positions on both sides at candle close, with 0.4% maintenance margin.
         Later futures candles clear touched levels. Actual entries, leverage and exits are unknown.

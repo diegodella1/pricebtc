@@ -1,16 +1,21 @@
 import { Brand } from "./brand.js";
 
 export function SiteHeader() {
-  return <header className="public-header site-header">
-    <div>
-      <Brand compact />
-      <nav aria-label="Primary navigation">
-        <a href="/#market">Price</a>
-        <a href="/sponsors#claim">Sponsors</a>
-        <a href="/api">API</a>
-        <a className="header-nav-studio" href="/studio">Studio</a>
-      </nav>
-      <a className="header-quiet" href="/sponsors#claim">Claim</a>
-    </div>
-  </header>;
+  const path = typeof window !== "undefined" ? window.location.pathname.replace(/\/+$/, "") || "/" : "/";
+
+  return (
+    <header className="public-header site-header">
+      <div>
+        <Brand compact />
+        <nav aria-label="Primary navigation">
+          <a href="/#market" aria-current={path === "/" ? "page" : undefined}>Price</a>
+          <a href="/price-history" aria-current={path === "/price-history" ? "page" : undefined}>History</a>
+          <a href="/sponsors#claim" aria-current={path === "/sponsors" ? "page" : undefined}>Sponsors</a>
+          <a href="/api" aria-current={path === "/api" ? "page" : undefined}>API</a>
+          <a className="header-nav-studio" href="/studio" aria-current={path === "/studio" ? "page" : undefined}>Studio</a>
+        </nav>
+        <a className="header-quiet" href="/sponsors#claim">Claim</a>
+      </div>
+    </header>
+  );
 }

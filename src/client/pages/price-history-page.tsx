@@ -1,4 +1,7 @@
 import { SiteHeader } from "../components/site-header.js";
+import { CurrencyChips } from "../components/currency-chips.js";
+import { useCurrencies } from "../hooks/use-market.js";
+import { formatPercent, formatPrice as formatCurrencyPrice } from "../lib/format.js";
 import { useEffect, useState, useMemo } from "react";
 
 interface DailyCandle {
@@ -17,7 +20,19 @@ type RangeOption = "7d" | "30d" | "launch";
 
 const LAUNCH_DATE = "2026-08-25";
 
+function downloadText(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function PriceHistoryPage() {
+  const [currency, setCurrency] = useState("USD");
+  const { currencies } = useCurrencies();
   const [candles, setCandles] = useState<DailyCandle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,13 +46,14 @@ export function PriceHistoryPage() {
   const today = new Date().toISOString().split("T")[0];
 
   useEffect(() => {
+    let active = true;
     async function fetchHistory() {
       setLoading(true);
       setError(null);
 
       try {
         const response = await fetch(
-          `/api/history?currency=USD&granularity=1d&since=launch`
+          `/api/history?currency=${encodeURIComponent(currency)}&granularity=1d&since=launch`
         );
 
         if (!response.ok) {
@@ -45,16 +61,17 @@ export function PriceHistoryPage() {
         }
 
         const data = await response.json();
-        setCandles(data.points || []);
+        if (active) setCandles(data.points || []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load history");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load history");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     void fetchHistory();
-  }, []);
+    return () => { active = false; };
+  }, [currency]);
 
   const filteredCandles = useMemo(() => {
     if (!candles.length) return [];
@@ -78,15 +95,19 @@ export function PriceHistoryPage() {
     return filtered;
   }, [candles, range, fromDate, toDate]);
 
-  const chartData = useMemo(() => {
-    if (!filteredCandles.length) return { high: [], low: [], close: [], dates: [] };
-
-    return {
-      high: filteredCandles.map((c) => Number(c.high)),
-      low: filteredCandles.map((c) => Number(c.low)),
-      close: filteredCandles.map((c) => Number(c.close)),
-      dates: filteredCandles.map((c) => c.date),
-    };
+  const windowStats = useMemo(() => {
+    if (!filteredCandles.length) return null;
+    const highs = filteredCandles.map((c) => Number(c.high)).filter(Number.isFinite);
+    const lows = filteredCandles.map((c) => Number(c.low)).filter(Number.isFinite);
+    const closes = filteredCandles.map((c) => Number(c.close)).filter(Number.isFinite);
+    if (!highs.length || !lows.length || !closes.length) return null;
+    const firstOpen = Number(filteredCandles[0]!.open);
+    const lastClose = closes[closes.length - 1]!;
+    const periodHigh = Math.max(...highs);
+    const periodLow = Math.min(...lows);
+    const avgClose = closes.reduce((sum, val) => sum + val, 0) / closes.length;
+    const changePct = firstOpen > 0 ? ((lastClose - firstOpen) / firstOpen) * 100 : null;
+    return { periodHigh, periodLow, avgClose, changePct };
   }, [filteredCandles]);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -104,11 +125,24 @@ export function PriceHistoryPage() {
     }
   };
 
-  const formatPrice = (value: string) => {
-    return `$${Number(value).toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
+  const formatCellPrice = (value: string) => formatCurrencyPrice(value, currency);
+
+  const exportCsv = () => {
+    if (!filteredCandles.length) return;
+    const header = "date,open,high,low,close,avg,currency,source,method,degraded";
+    const rows = filteredCandles.map((c) =>
+      [c.date, c.open, c.high, c.low, c.close, c.avg ?? "", currency, c.source, c.method, c.degraded].join(",")
+    );
+    downloadText(`pricebtc-daily-${currency.toLowerCase()}.csv`, `${header}\n${rows.join("\n")}\n`, "text/csv;charset=utf-8");
+  };
+
+  const exportJson = () => {
+    if (!filteredCandles.length) return;
+    downloadText(
+      `pricebtc-daily-${currency.toLowerCase()}.json`,
+      JSON.stringify({ currency, granularity: "1d", count: filteredCandles.length, points: filteredCandles }, null, 2),
+      "application/json;charset=utf-8"
+    );
   };
 
   const getRangeLabel = () => {
@@ -134,18 +168,41 @@ export function PriceHistoryPage() {
             <div>
               <h1>Price history since launch</h1>
               <p className="page-sub">
-                Daily BTC/USD OHLC from <strong>{launchDate} UTC</strong> → today.
-                Search any date range; chart + table from PRICEB.TC-owned daily candles.
+                Daily BTC/{currency} OHLC from <strong>{launchDate} UTC</strong> → today.
+                Hover the chart to inspect any day, filter date ranges, or export data.
               </p>
             </div>
             <div className="chip-row">
+              <CurrencyChips value={currency} onChange={setCurrency} currencies={currencies} />
               <span className="disclose" title="Methodology">
                 <span className="dot" />
                 Coinbase backfill + live rollup
               </span>
-              <span className="disclose">granularity = 1d · UTC</span>
             </div>
           </div>
+
+          {windowStats && (
+            <div className="history-kpis" aria-label="Selected period summary">
+              <div className="history-kpi">
+                <span>Period High</span>
+                <strong>{formatCurrencyPrice(String(windowStats.periodHigh), currency)}</strong>
+              </div>
+              <div className="history-kpi">
+                <span>Period Low</span>
+                <strong>{formatCurrencyPrice(String(windowStats.periodLow), currency)}</strong>
+              </div>
+              <div className="history-kpi">
+                <span>Avg Close</span>
+                <strong>{formatCurrencyPrice(String(windowStats.avgClose), currency)}</strong>
+              </div>
+              <div className="history-kpi">
+                <span>Period Return</span>
+                <strong className={windowStats.changePct == null ? "" : windowStats.changePct >= 0 ? "is-positive" : "is-negative"}>
+                  {windowStats.changePct == null ? "—" : formatPercent(windowStats.changePct)}
+                </strong>
+              </div>
+            </div>
+          )}
 
           <section className="panel" aria-label="Daily OHLC chart">
             <div className="panel-bar">
@@ -156,7 +213,7 @@ export function PriceHistoryPage() {
                     ? "Loading..."
                     : error
                     ? "Error loading data"
-                    : `${filteredCandles.length} candles · USD`}
+                    : `${filteredCandles.length} candles · ${currency}`}
                 </div>
               </div>
               <div className="pills" role="group" aria-label="Chart range">
@@ -186,13 +243,13 @@ export function PriceHistoryPage() {
                 </button>
               </div>
             </div>
-            <div className="chart" id="ohlc-chart">
+            <div className="chart chart--interactive" id="ohlc-chart">
               {loading ? (
                 <div className="chart-loading">Loading chart...</div>
               ) : error ? (
                 <div className="chart-error">Failed to load chart data</div>
               ) : (
-                <SimpleChart data={chartData} />
+                <InteractiveDailyChart candles={filteredCandles} currency={currency} />
               )}
             </div>
             <div className="chart-legend">
@@ -240,20 +297,29 @@ export function PriceHistoryPage() {
                 Search
               </button>
               <p className="search-hint">
-                Filters table (and chart window) to the selected UTC dates. Launch
-                floor: {launchDate}.
+                Filters table and chart window to the selected UTC dates. Launch floor: {launchDate}.
               </p>
             </form>
           </section>
 
           <section className="panel" aria-label="Daily OHLC table">
             <div className="panel-bar">
-              <h2>Daily candles</h2>
-              <span className="panel-meta">
-                {loading
-                  ? "Loading..."
-                  : `Showing ${filteredCandles.length} rows · USD`}
-              </span>
+              <div>
+                <h2>Daily candles</h2>
+                <span className="panel-meta">
+                  {loading
+                    ? "Loading..."
+                    : `Showing ${filteredCandles.length} rows · ${currency}`}
+                </span>
+              </div>
+              <div className="history-export-actions">
+                <button type="button" className="btn-export" onClick={exportCsv} disabled={!filteredCandles.length}>
+                  Export CSV
+                </button>
+                <button type="button" className="btn-export" onClick={exportJson} disabled={!filteredCandles.length}>
+                  Export JSON
+                </button>
+              </div>
             </div>
             <div className="table-wrap">
               <table>
@@ -264,38 +330,47 @@ export function PriceHistoryPage() {
                     <th className="num">High</th>
                     <th className="num">Low</th>
                     <th className="num">Close</th>
+                    <th className="num">Day %</th>
                     <th className="num">Avg</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={6}>Loading...</td>
+                      <td colSpan={7}>Loading...</td>
                     </tr>
                   ) : error ? (
                     <tr>
-                      <td colSpan={6}>{error}</td>
+                      <td colSpan={7}>{error}</td>
                     </tr>
                   ) : filteredCandles.length === 0 ? (
                     <tr>
-                      <td colSpan={6}>No data available for this range</td>
+                      <td colSpan={7}>No data available for this range</td>
                     </tr>
                   ) : (
                     filteredCandles
                       .slice()
                       .reverse()
-                      .map((candle) => (
-                        <tr key={candle.date}>
-                          <td>{candle.date}</td>
-                          <td className="num">{formatPrice(candle.open)}</td>
-                          <td className="num">{formatPrice(candle.high)}</td>
-                          <td className="num">{formatPrice(candle.low)}</td>
-                          <td className="num">{formatPrice(candle.close)}</td>
-                          <td className="num">
-                            {candle.avg ? formatPrice(candle.avg) : "—"}
-                          </td>
-                        </tr>
-                      ))
+                      .map((candle) => {
+                        const openVal = Number(candle.open);
+                        const closeVal = Number(candle.close);
+                        const dayPct = openVal > 0 && Number.isFinite(closeVal) ? ((closeVal - openVal) / openVal) * 100 : null;
+                        return (
+                          <tr key={candle.date}>
+                            <td>{candle.date}</td>
+                            <td className="num">{formatCellPrice(candle.open)}</td>
+                            <td className="num">{formatCellPrice(candle.high)}</td>
+                            <td className="num">{formatCellPrice(candle.low)}</td>
+                            <td className="num">{formatCellPrice(candle.close)}</td>
+                            <td className={`num${dayPct == null ? "" : dayPct >= 0 ? " is-positive" : " is-negative"}`}>
+                              {dayPct == null ? "—" : formatPercent(dayPct)}
+                            </td>
+                            <td className="num">
+                              {candle.avg ? formatCellPrice(candle.avg) : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })
                   )}
                 </tbody>
               </table>
@@ -341,62 +416,161 @@ export function PriceHistoryPage() {
   );
 }
 
-function SimpleChart({ data }: { data: { high: number[]; low: number[]; close: number[]; dates: string[] } }) {
-  if (!data.high.length) {
+function InteractiveDailyChart({ candles, currency }: { candles: DailyCandle[]; currency: string }) {
+  const [cursor, setCursor] = useState<number | null>(null);
+
+  const geometry = useMemo(() => {
+    if (!candles.length) return null;
+    const width = 600;
+    const height = 200;
+    const padX = 8;
+    const padY = 12;
+    const usableW = width - padX * 2;
+    const usableH = height - padY * 2;
+
+    const highs = candles.map((c) => Number(c.high));
+    const lows = candles.map((c) => Number(c.low));
+    const closes = candles.map((c) => Number(c.close));
+    const maxPrice = Math.max(...highs);
+    const minPrice = Math.min(...lows);
+    const spread = maxPrice - minPrice || Math.max(Math.abs(maxPrice) * 0.01, 1);
+
+    const toX = (i: number) => padX + (candles.length === 1 ? usableW / 2 : (i / (candles.length - 1)) * usableW);
+    const toY = (price: number) => padY + (1 - (price - minPrice) / spread) * usableH;
+
+    const highPts = highs.map((h, i) => `${toX(i).toFixed(2)},${toY(h).toFixed(2)}`).join(" ");
+    const lowPts = lows
+      .slice()
+      .reverse()
+      .map((l, i) => `${toX(candles.length - 1 - i).toFixed(2)},${toY(l).toFixed(2)}`)
+      .join(" ");
+    const closeLine = closes
+      .map((c, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(2)},${toY(c).toFixed(2)}`)
+      .join(" ");
+
+    const samples = candles.map((candle, i) => ({
+      x: toX(i),
+      y: toY(closes[i]!),
+      candle,
+    }));
+    const ticks = Array.from({ length: 5 }, (_, i) => ({
+      y: padY + (usableH * i) / 4,
+      price: minPrice + spread * (1 - i / 4),
+    }));
+
+    return { width, height, padX, highPts, lowPts, closeLine, samples, ticks };
+  }, [candles]);
+
+  if (!geometry) {
     return <div className="chart-empty">No data to display</div>;
   }
 
-  const maxPrice = Math.max(...data.high);
-  const minPrice = Math.min(...data.low);
-  const priceRange = maxPrice - minPrice;
-  const padding = priceRange * 0.1;
+  const last = geometry.samples.length - 1;
+  const activeIdx = cursor ?? last;
+  const active = geometry.samples[activeIdx]!;
+  const leftPct = (active.x / geometry.width) * 100;
+  const topPct = (active.y / geometry.height) * 100;
+  const openNum = Number(active.candle.open);
+  const closeNum = Number(active.candle.close);
+  const dayChange = openNum > 0 && Number.isFinite(closeNum) ? ((closeNum - openNum) / openNum) * 100 : null;
 
-  const toY = (price: number) => {
-    return ((maxPrice + padding - price) / (priceRange + 2 * padding)) * 100;
+  const formatTick = (price: number) =>
+    price.toLocaleString("en-US", {
+      notation: price >= 1e7 ? "compact" : "standard",
+      maximumFractionDigits: price >= 1e7 ? 3 : 0,
+    });
+
+  const handlePointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - bounds.left) / bounds.width) * geometry.width;
+    const idx = Math.round(((x - geometry.padX) / (geometry.width - geometry.padX * 2)) * last);
+    setCursor(Math.min(last, Math.max(0, idx)));
   };
 
-  const width = 100;
-  const step = width / Math.max(1, data.high.length - 1);
-
-  const highPath = data.high.map((h, i) => `${i * step},${toY(h)}`).join(" ");
-  const lowPath = data.low
-    .slice()
-    .reverse()
-    .map((l, i) => `${(data.low.length - 1 - i) * step},${toY(l)}`)
-    .join(" ");
-  const closePath = data.close.map((c, i) => `${i * step},${toY(c)}`).join(" ");
-
   return (
-    <svg
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-      className="price-chart-svg"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id="bandFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#F7931A" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="#F7931A" stopOpacity="0.04" />
-        </linearGradient>
-      </defs>
-      <polygon
-        fill="url(#bandFill)"
-        stroke="none"
-        points={`${highPath} ${lowPath}`}
-      />
-      <polyline
-        fill="none"
-        stroke="#F7931A"
-        strokeWidth="0.3"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        points={closePath}
-      />
-      <g stroke="rgba(255,255,255,0.04)" strokeWidth="0.1">
-        <line x1="0" y1="25" x2="100" y2="25" />
-        <line x1="0" y1="50" x2="100" y2="50" />
-        <line x1="0" y1="75" x2="100" y2="75" />
-      </g>
-    </svg>
+    <div className="daily-chart-stage">
+      <div
+        className="chart-scale"
+        role="slider"
+        tabIndex={0}
+        aria-label="Inspect daily Bitcoin price history"
+        aria-valuemin={0}
+        aria-valuemax={last}
+        aria-valuenow={activeIdx}
+        aria-valuetext={`${active.candle.date}, close ${formatCurrencyPrice(active.candle.close, currency)}`}
+        onPointerDown={handlePointer}
+        onPointerMove={handlePointer}
+        onPointerLeave={(e) => { if (e.pointerType === "mouse") setCursor(null); }}
+        onBlur={() => setCursor(null)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setCursor(null);
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+          e.preventDefault();
+          const next = activeIdx + (e.key === "ArrowLeft" ? -1 : 1);
+          setCursor(e.key === "Home" ? 0 : e.key === "End" ? last : Math.min(last, Math.max(0, next)));
+        }}
+      >
+        {geometry.ticks.map(({ y, price }) => (
+          <div key={y} className="chart-tick" style={{ top: `${(y / geometry.height) * 100}%` }}>
+            {Math.abs(y - active.y) > 12 && <span>{formatTick(price)}</span>}
+          </div>
+        ))}
+        {[0, 1, 2, 3, 4].map((i) => {
+          const sample = geometry.samples[Math.round((i * last) / 4)]!;
+          return (
+            <div key={i} className={`chart-time${i % 2 ? " chart-time--minor" : ""}`} style={{ left: `${(sample.x / geometry.width) * 100}%` }}>
+              <span>{sample.candle.date.slice(5)}</span>
+            </div>
+          );
+        })}
+        <div className="chart-guide" style={{ top: `${topPct}%` }}>
+          <b>{formatTick(closeNum)}</b>
+        </div>
+        <i className="chart-dot" style={{ top: `${topPct}%`, left: `${leftPct}%` }} />
+        {cursor !== null && (
+          <>
+            <div className="chart-crosshair" style={{ left: `${leftPct}%` }} />
+            <div className="chart-readout" style={leftPct > 50 ? { left: 8 } : { right: 8 }}>
+              <span>{active.candle.date} UTC</span>
+              <strong>
+                {formatCurrencyPrice(active.candle.close, currency)}
+                {dayChange !== null && (
+                  <em className={dayChange >= 0 ? "is-positive" : "is-negative"}>
+                    {" "}{formatPercent(dayChange)}
+                  </em>
+                )}
+              </strong>
+              <span className="chart-readout__ohlc">
+                O {formatTick(openNum)} · H {formatTick(Number(active.candle.high))} · L {formatTick(Number(active.candle.low))}
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+      <svg
+        viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+        preserveAspectRatio="none"
+        className="price-chart-svg"
+        role="img"
+        aria-label="Daily Bitcoin price history chart"
+      >
+        <defs>
+          <linearGradient id="dailyBandFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#F7931A" stopOpacity="0.30" />
+            <stop offset="100%" stopColor="#F7931A" stopOpacity="0.05" />
+          </linearGradient>
+        </defs>
+        <polygon fill="url(#dailyBandFill)" stroke="none" points={`${geometry.highPts} ${geometry.lowPts}`} />
+        <path
+          fill="none"
+          stroke="#F7931A"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          d={geometry.closeLine}
+        />
+      </svg>
+    </div>
   );
 }

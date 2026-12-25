@@ -70,27 +70,18 @@ body {
     var(--bg);
 }
 
-body::before,
-body::after {
+body::before {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 0;
   pointer-events: none;
   content: "";
-}
-
-body::before {
   opacity: 1;
   background-image:
     linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
   background-size: 32px 32px;
   mask-image: linear-gradient(to bottom, #000 0, transparent 75%);
-}
-
-body::after {
-  opacity: 0.07;
-  background: repeating-linear-gradient(to bottom, transparent 0 3px, #000 3px 4px);
 }
 
 button,
@@ -145,12 +136,12 @@ a {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--solar-base03);
+  background: var(--bg);
 }
 
 ::-webkit-scrollbar-thumb {
   border-radius: 1rem;
-  background: var(--solar-base01);
+  background: var(--surface-2);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -163,10 +154,10 @@ a {
   left: 0.75rem;
   z-index: 200;
   padding: 0.7rem 0.9rem;
-  border: 1px solid var(--solar-yellow);
+  border: 1px solid var(--accent);
   border-radius: 0.4rem;
-  color: var(--solar-base03);
-  background: var(--solar-yellow);
+  color: var(--bg);
+  background: var(--accent);
   font-family: var(--font-mono);
   font-size: 0.58rem;
   font-weight: 600;
@@ -477,7 +468,7 @@ a {
 .studio-field > span,
 .range-control > span,
 .range-field > span {
-  color: var(--solar-base0);
+  color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 0.52rem;
   letter-spacing: 0.1em;
@@ -489,14 +480,14 @@ a {
   display: flex;
   min-width: 0;
   align-items: center;
-  border: 1px solid var(--line-soft);
-  border-radius: 0.4rem;
-  background: rgba(0, 43, 54, 0.58);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
 }
 
 .currency-field__control:focus-within {
-  border-color: var(--solar-yellow);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--solar-yellow) 28%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .currency-field select {
@@ -506,7 +497,7 @@ a {
   border: 0;
   outline: 0;
   appearance: none;
-  color: var(--solar-base3);
+  color: var(--text);
   background: transparent;
   font-family: var(--font-mono);
   font-size: 0.65rem;
@@ -514,8 +505,8 @@ a {
 
 .currency-field option,
 .studio-field option {
-  color: var(--solar-base3);
-  background: var(--solar-base03);
+  color: var(--text);
+  background: var(--surface);
 }
 
 .currency-field__control > span {

@@ -16,7 +16,7 @@ import Fastify, {
 } from "fastify";
 import { z } from "zod";
 
-import type { CurrencyInfo, FeedState, HistoryPayload, MarketSnapshot, PriceObservation } from "../shared/contracts.js";
+import type { CurrencyInfo, FeedState, HistoryPayload, HistoryPoint, MarketSnapshot, PriceObservation } from "../shared/contracts.js";
 import { HISTORY_RANGES, type HistoryRange } from "../shared/widget-config.js";
 import type { FxService } from "./services/fx-service.js";
 import { createPricePayload } from "./services/pricing.js";
@@ -343,7 +343,14 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     }
 
     const observation = readObservation(options, currency);
-    const imageBuffer = await generateOgImage({ price: observation, currency });
+    let historyPoints: HistoryPoint[] = [];
+    try {
+      const hist = await options.history.getHistory("24h", (p) => options.fx.convertUsd(p, currency));
+      historyPoints = hist.points;
+    } catch {
+      /* Sparkline is optional if history upstream is temporarily unavailable. */
+    }
+    const imageBuffer = await generateOgImage({ price: observation, currency, history: historyPoints });
     
     reply.header("Content-Type", "image/png");
     reply.header("Cache-Control", "public, max-age=60, must-revalidate");

@@ -58,9 +58,9 @@ export function StatusPage() {
         {
           name: "FX Rates",
           status:
-            health.fx.state === "ready"
+            health.fx.state === "live"
               ? "operational"
-              : health.fx.state === "expired"
+              : health.fx.state === "stale" || health.fx.state === "expired"
                 ? "degraded"
                 : "outage",
           detail: health.fx.updatedAt

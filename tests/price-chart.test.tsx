@@ -63,4 +63,17 @@ it("keeps estimated levels above volume and supports keyboard inspection", () =>
   fireEvent.keyDown(slider, { key: "ArrowLeft" });
   expect(slider.getAttribute("aria-valuetext")).toContain("100 USD");
   expect(container.querySelector(".chart-readout")?.textContent).toContain("2.000 BTC");
+  expect(container.querySelectorAll(".zone-profile-bar").length).toBeGreaterThan(0);
+});
+
+it("renders OHLC candlesticks when chartType is candles and exposes OHLC in readout", () => {
+  const { container, getByRole } = render(<PriceChart currency="USD" chartType="candles" points={[
+    { timestamp: "2026-09-21T10:00:00Z", open: "98", high: "105", low: "96", price: "102", volume: "2" },
+    { timestamp: "2026-09-21T10:05:00Z", open: "102", high: "103", low: "95", price: "97", volume: "3" },
+  ]} />);
+  expect(container.querySelectorAll(".price-chart__candle-up")).toHaveLength(1);
+  expect(container.querySelectorAll(".price-chart__candle-down")).toHaveLength(1);
+  const slider = getByRole("slider");
+  fireEvent.keyDown(slider, { key: "ArrowLeft" });
+  expect(container.querySelector(".chart-readout__ohlc")?.textContent).toContain("O 98 · H 105 · L 96");
 });
