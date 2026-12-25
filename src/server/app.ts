@@ -31,6 +31,7 @@ import { registerWaitlistRoutes } from "./waitlist.js";
 import { registerStripeRoutes } from "./stripe-routes.js";
 import type { PlausibleService } from "./services/plausible.js";
 import type { StripeRuntime } from "./services/stripe-runtime.js";
+import { createTerminalService, type TerminalService } from "./services/terminal-service.js";
 
 const CURRENCY_SCHEMA = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default("USD");
 const RANGE_SCHEMA = z.enum(HISTORY_RANGES).default("24h");
@@ -78,6 +79,7 @@ interface BuildAppOptions {
   dailyHistory: DailyHistoryReader;
   streams: StreamRegistry;
   plausible: PlausibleService;
+  terminal?: TerminalService;
   serveFrontend?: boolean;
   logger?: FastifyServerOptions["logger"];
   dataDir?: string;
@@ -150,10 +152,12 @@ function registerResponsePolicies(app: FastifyInstance): void {
     const rawPath = request.url.split("?", 1)[0] ?? "/";
     const path = rawPath.replace(/\/+$/, "") || "/";
     const isRenderer = path === "/embed" || path === "/overlay";
+    const isTerminal = path === "/terminal";
     const framePolicy = isRenderer ? "*" : "'none'";
+    const frameSrcPolicy = isTerminal ? " frame-src https://www.youtube-nocookie.com https://www.youtube.com;" : "";
     reply.header(
       "Content-Security-Policy",
-      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
+      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com;${frameSrcPolicy} frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
     );
     reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
     if (isRenderer) {
@@ -214,6 +218,17 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     reply.header("Cache-Control", "no-store").header("X-Robots-Tag", "noindex, follow");
     reply.header("Link", '<https://priceb.tc/>; rel="canonical"');
     return reply.code(observation ? 200 : 503).type("text/markdown; charset=utf-8").send(renderPriceMarkdown(observation));
+  });
+
+  const terminalService = options.terminal ?? createTerminalService(options.market, options.dataDir);
+  app.get("/api/terminal", async (_request, reply) => {
+    reply.header("Cache-Control", "public, max-age=15");
+    return terminalService.getSnapshot();
+  });
+
+  app.get("/api/terminal/flow", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return terminalService.getFlow();
   });
 
   const futures = new Map<HistoryRange, { expires: number; data: Promise<ZoneSnapshot> }>();
@@ -441,6 +456,7 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions): void 
   const documents = new Map([
     ...seoPages.guides.map(guide => [guide.path, `${guide.path.slice(1)}/index.html`] as [string, string]),
     ["/", "index.html"],
+    ["/terminal", "terminal/index.html"],
     ["/about", "about/index.html"],
     ["/faq", "faq/index.html"],
     ["/studio", "studio/index.html"],

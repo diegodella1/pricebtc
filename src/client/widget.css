@@ -31,12 +31,12 @@ body[data-renderer-background="transparent"] {
 }
 
 .widget {
-  --widget-accent: #cb4b16;
-  --widget-accent-readable: #e66b35;
-  --widget-text: #fdf6e3;
-  --widget-surface: #002b36;
-  --widget-positive: #a4b300;
-  --widget-negative: #ff5a56;
+  --widget-accent: #f7931a;
+  --widget-accent-readable: #ffa733;
+  --widget-text: #f4f6fb;
+  --widget-surface: #0d1017;
+  --widget-positive: #10b981;
+  --widget-negative: #f43f5e;
   --widget-scale: 1;
   container: btc-widget / size;
   width: 100%;

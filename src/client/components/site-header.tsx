@@ -9,6 +9,7 @@ export function SiteHeader() {
         <Brand compact />
         <nav aria-label="Primary navigation">
           <a href="/#market" aria-current={path === "/" ? "page" : undefined}>Price</a>
+          <a className="header-nav-terminal" href="/terminal" aria-current={path === "/terminal" ? "page" : undefined}>Terminal</a>
           <a href="/price-history" aria-current={path === "/price-history" ? "page" : undefined}>History</a>
           <a href="/sponsors#claim" aria-current={path === "/sponsors" ? "page" : undefined}>Sponsors</a>
           <a href="/api" aria-current={path === "/api" ? "page" : undefined}>API</a>

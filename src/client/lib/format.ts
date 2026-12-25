@@ -9,6 +9,10 @@ export interface FormattedPrice {
 const exactFormatterCache = new Map<string, Intl.NumberFormat>();
 const compactFormatterCache = new Map<string, Intl.NumberFormat>();
 
+const FIXED_TWO_DECIMAL_CURRENCIES = new Set([
+  "USD", "EUR", "GBP", "CHF", "CAD", "AUD", "NZD", "SGD", "HKD", "BRL", "MXN",
+]);
+
 function getCurrencyFormatter(currency: string, compact: boolean): Intl.NumberFormat {
   const normalizedCurrency = currency.toUpperCase();
   const cache = compact ? compactFormatterCache : exactFormatterCache;
@@ -20,11 +24,13 @@ function getCurrencyFormatter(currency: string, compact: boolean): Intl.NumberFo
     currency: normalizedCurrency,
   }).resolvedOptions().maximumFractionDigits ?? 2;
 
+  const minDigits = !compact && defaultDigits === 2 && FIXED_TWO_DECIMAL_CURRENCIES.has(normalizedCurrency) ? 2 : 0;
+
   const formatter = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: normalizedCurrency,
     currencyDisplay: "narrowSymbol",
-    minimumFractionDigits: 0,
+    minimumFractionDigits: minDigits,
     maximumFractionDigits: defaultDigits,
     ...(compact
       ? {

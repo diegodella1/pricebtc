@@ -204,7 +204,7 @@ export function EmptySponsorCTA({ visitors }: { visitors?: number | null }) {
           <span className="sponsor-mock-preview__mark">★</span>
           <div className="sponsor-mock-preview__copy">
             <strong>Your brand here</strong>
-            <small>yourproject.com · Featured #01</small>
+            <small>yourproject.com · Spot #01</small>
           </div>
         </div>
         <h2 className="bid-unclaimed">Be #01 · from $10</h2>

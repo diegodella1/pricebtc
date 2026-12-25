@@ -377,6 +377,7 @@ const pages = [
     ["status", "Service Status", "Current Bitcoin market feed and service health."],
     ["pricing", "Pricing", "Bitcoin price tools that scale with your business."],
     ["price-history", "Price History Since Launch", "Daily BTC/USD OHLC from 2026-08-25 UTC. Search any date range; chart + table from PRICEB.TC-owned daily candles."],
+    ["terminal", "PRICEB.TC Terminal — Free Bitcoin & Macro Dashboard", "Free Bloomberg-style modular Bitcoin & global markets terminal: live BTC order flow, mempool fees, derivatives, gold, oil, S&P 500, GDP, news wire, and live financial TV."],
   ].map(([route, title, description]) => ({
     filename: `${route}/index.html`,
     metadata: {

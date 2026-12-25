@@ -11,6 +11,7 @@ import { PriceHistoryPage } from "./pages/price-history-page.js";
 import { lazy, Suspense } from "react";
 import { IS_STATIC_BUILD } from "./lib/api.js";
 const StudioPage = lazy(() => import("./pages/studio-page.js").then(module => ({ default: module.StudioPage })));
+const TerminalPage = lazy(() => import("./pages/terminal-page.js").then(module => ({ default: module.TerminalPage })));
 const ArchivePage = lazy(() => import("./sats-bid/archive.js"));
 const RulesPage = lazy(() => import("./sats-bid/rules.js"));
 const AdminPage = lazy(() => import("./sats-bid/admin.js"));
@@ -30,6 +31,7 @@ export function App() {
     return <Suspense fallback={<main aria-busy="true">Loading Sponsors…</main>}>{path === "/sponsors" ? <SponsorsPage /> : path === "/rules" ? <RulesPage /> : path === "/admin" ? <AdminPage /> : <ArchivePage />}</Suspense>;
   }
   if (path === "/") return <HomePage />;
+  if (path === "/terminal") return <Suspense fallback={<main aria-busy="true">Loading PRICEB.TC Terminal…</main>}><TerminalPage /></Suspense>;
   if (path === "/api") return <ApiPage />;
   if (path === "/price-history") return <PriceHistoryPage />;
   if (path === "/studio") return <Suspense fallback={<main aria-busy="true">Loading Widget Studio…</main>}><StudioPage /></Suspense>;
