@@ -9,10 +9,12 @@ PRICEB.TC is a free, zero-account **Bitcoin Bloomberg Terminal**, global crypto 
 ## Key Features
 
 ### 1. Free Bitcoin Bloomberg Terminal (`/terminal`)
-13 modular, **drag-and-drop & 2D Bento auto-fitting** financial windows on a 12-column dense Bento grid (a `2x` tall panel pairs flush beside two stacked `1x` panels with zero dead space; drag headers to reorder live, drag right edges to resize width, toggle `1H/2H` height, toggle `Bento Fit: ON/OFF`, switch global quote denomination between **`USD | BTC | SATS`**, switch presets, persist in `localStorage`, or share layouts via URL):
+15 modular, **drag-and-drop & 2D Bento auto-fitting** financial windows on a 12-column dense Bento grid with a **keyboard-first `Ctrl+K` / `` ` `` Command Palette** (`BTCX`, `PM`, `BTCT`, `GEO`, `SEC`, `GDP`, `SATS`, `BLOOM`, `DES XAU`), **4 Terminal Skins** (`Dark | Bloom Amber | Desk | CRT`), clickable **`DES` triple-unit Asset Inspector**, `1H/2H` height toggles, `Bento Fit: ON/OFF`, and global **`USD | BTC | SATS`** quote denomination:
 
 - **BTC Live Market:** Two-venue volume-weighted BTC/USD index (`Coinbase Exchange + Binance`), interactive Line & OHLC Candlestick charts (`1h / 24h / 7d`), estimated liquidation profile, 160+ currency switcher, and live sats-per-dollar.
-- **Order Book & Whale Tape:** Live Coinbase Level-2 bid/ask depth, bid/ask imbalance bar, real-time **Coinbase Premium** spread (`Coinbase - Binance`), and live trade tape highlighting whale prints (`≥ $25k`).
+- **Order Book & Whale Tape (`FLOW`):** Live Coinbase Level-2 bid/ask depth, bid/ask imbalance bar, real-time **Coinbase Premium** spread (`Coinbase - Binance`), and live trade tape highlighting whale prints (`≥ $25k`).
+- **Prediction Markets (`PM`):** Live top-volume **Polymarket** odds (`YES %` bars, 24h volume, liquidity in `USD | BTC | SATS`) filtered across Crypto, Macro/Fed, and Geopolitics.
+- **BTC Treasuries & Spot ETFs (`BTCT / BETF`):** Public corporate Bitcoin holdings (`CoinGecko Public Treasury API` + live % of 21M supply) alongside US Spot Bitcoin ETFs (`IBIT`, `FBTC`, `ARKB`, `BITB`).
 - **Geopolitics & Trade Routes Monitor:** Tracks 6 strategic global maritime chokepoints (**Strait of Hormuz**, **Bab el-Mandeb / Red Sea**, **Suez Canal**, **Panama Canal**, **Strait of Malacca**, **Black Sea / Bosporus**) with honest, evidence-based `OPEN / WATCH / DISRUPTION` status derived strictly from live RSS feeds (`gCaptain Maritime`, `BBC World`, `Al Jazeera`) — every alert links directly to its source headline.
 - **Cyber, AI Threats & Crypto Hacks Monitor:** Live threat intelligence aggregating **CISA KEV** (actively exploited CVEs), `BleepingComputer`, `The Hacker News`, `Cointelegraph Hacks`, and `Rekt News` with severity tags (`CRITICAL / HIGH / INFO`) and category filters (`AI Threats`, `Crypto Hacks`, `Zero-Days / CVE`, `Breaches`).
 - **World Economies (190+ Countries):** Searchable, region-filterable, sortable **World Bank Open Data** explorer covering **190+ sovereign countries** (GDP / PBI, Inflation %, GDP Growth %) with live Bitcoin Market Cap ranked directly alongside nations, plus US Treasury yields (`US10Y`, `US5Y`) and Fear & Greed sentiment.
@@ -106,5 +108,7 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for systemd hardening, Cloudflare T
 - **Equities, Indices & Commodities (Metals, Energy, Grains):** Indicative delayed public market quotes.
 - **Geopolitics & Trade Chokepoints:** Evidence-based RSS signal matching (`gCaptain Maritime`, `BBC World`, `Al Jazeera`); never fabricated.
 - **Cyber, AI Threats & Crypto Hacks:** Official [CISA Known Exploited Vulnerabilities (KEV)](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) JSON plus live cybersecurity/crypto RSS feeds (`BleepingComputer`, `The Hacker News`, `Cointelegraph Hacks`, `Rekt News`).
+- **Prediction Markets:** Public [Polymarket Gamma API](https://gamma-api.polymarket.com) active markets sorted by 24h volume.
+- **Public Bitcoin Treasuries:** Public [CoinGecko Public Treasury API](https://www.coingecko.com) cached on disk, valued live against BTC/USD.
 
 All data is informational and indicative, not financial advice. Inquiries: [contact@foreign.rodeo](mailto:contact@foreign.rodeo).

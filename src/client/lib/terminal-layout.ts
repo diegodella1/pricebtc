@@ -3,6 +3,8 @@ import type { TerminalMarketQuote } from "../../shared/terminal-contracts.js";
 export type PanelId =
   | "btc-chart"
   | "order-flow"
+  | "predictions"
+  | "treasuries"
   | "geopolitics"
   | "security"
   | "indices"
@@ -16,6 +18,7 @@ export type PanelId =
   | "converter";
 
 export type QuoteUnit = "usd" | "btc" | "sats";
+export type TerminalSkin = "dark" | "bloom" | "desk" | "crt";
 export type PanelRows = 1 | 2;
 
 export interface PanelLayoutItem {

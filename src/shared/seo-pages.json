@@ -118,8 +118,8 @@
           "Traditional institutional market terminals cost tens of thousands of dollars per year. PRICEB.TC Terminal (/terminal) brings essential live Bitcoin, global macro for 190+ sovereign countries, agricultural & energy commodities, and maritime trade route monitoring into a fast, free browser workspace with zero sign-up, zero popups, and direct public JSON endpoints."
         ],
         [
-          "Draggable windows with automatic row auto-fit",
-          "Every module inside /terminal is a modular window. Drag any panel header to reorder live or drag the right-edge resize handle to widen or narrow a panel. Auto-fit automatically balances every row to 12 columns and adapts each panel's internal layout so there are never empty gaps. Save your custom desk in localStorage or share it via URL."
+          "Keyboard-first Ctrl+K command palette, terminal skins & 2D Bento grid",
+          "Press Ctrl+K (or `) from anywhere inside /terminal to run Bloomberg-style mnemonics (BTCX, PM, BTCT, GEO, SEC, GDP, SATS, BLOOM, DES XAU). Drag any panel header to reorder live, drag right edges to resize width, toggle 1H/2H Bento heights so 2x panels pack flush beside stacked 1x panels, switch between 4 pro skins (Dark, Bloom Amber, DeskPro, CRT), or click any ticker for an instant DES triple-unit USD/BTC/SATS inspector."
         ],
         [
           "Geopolitics, trade chokepoints & cyber/AI security intelligence",

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   assessTradeChokepoints,
+  classifyPredictionTopic,
   classifySecurityItem,
   estimateCirculatingBtc,
   parseRssHeadlines,
@@ -84,6 +85,84 @@ describe("TerminalService helpers", () => {
       severity: "critical",
       cveId: "CVE-2026-4242",
     });
+  });
+
+  it("classifies Polymarket prediction topics and parses public treasury & prediction endpoints", async () => {
+    expect(classifyPredictionTopic("Will Bitcoin break $150k by December?")).toBe("crypto");
+    expect(classifyPredictionTopic("Will the Fed cut rates at the next FOMC meeting?")).toBe("macro");
+    expect(classifyPredictionTopic("Will a ceasefire hold in Ukraine this quarter?")).toBe("geopolitics");
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("gamma-api.polymarket.com")) {
+        return new Response(JSON.stringify([
+          {
+            id: "42",
+            question: "Will Bitcoin reach $150k?",
+            slug: "btc-150k",
+            outcomes: "[\"Yes\", \"No\"]",
+            outcomePrices: "[\"0.635\", \"0.365\"]",
+            volume24hr: 2_400_000,
+            liquidityNum: 850_000,
+          },
+          {
+            id: "43",
+            question: "Will the Fed cut rates next FOMC?",
+            slug: "fed-cut",
+            outcomes: "[\"No\", \"Yes\"]",
+            outcomePrices: "[\"0.72\", \"0.28\"]",
+            volume24hr: 1_500_000,
+            liquidityNum: 500_000,
+          },
+          {
+            id: "44",
+            question: "Lakers vs Celtics",
+            slug: "lakers-celtics",
+            outcomes: "[\"Lakers\", \"Celtics\"]",
+            outcomePrices: "[\"0.55\", \"0.45\"]",
+            volume24hr: 5_000_000,
+            liquidityNum: 1_000_000,
+          },
+        ]));
+      }
+      if (url.includes("public_treasury/bitcoin")) {
+        return new Response(JSON.stringify({
+          total_holdings: 500_000,
+          total_value_usd: 45_000_000_000,
+          companies: [
+            { name: "Strategy", symbol: "MSTR", country: "US", total_holdings: 400_000, total_entry_value_usd: 25_000_000_000 },
+          ],
+        }));
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    const service = new TerminalService({
+      fetcher: fetcher as typeof fetch,
+      getBtcSnapshot: () => ({
+        priceUsd: "100000",
+        change24h: 1.0,
+        marketTimestamp: "2026-12-25T12:00:00Z",
+        receivedAt: "2026-12-25T12:00:00Z",
+        sequence: 1,
+      }),
+    });
+
+    const snap = await service.getSnapshot();
+    expect(snap.predictions.markets).toHaveLength(2);
+    expect(snap.predictions.markets[0]).toMatchObject({
+      yesPercent: 63.5,
+      category: "crypto",
+      url: "https://polymarket.com/event/btc-150k",
+    });
+    expect(snap.predictions.markets[1]).toMatchObject({
+      yesPercent: 28,
+      category: "macro",
+      url: "https://polymarket.com/event/fed-cut",
+    });
+    expect(snap.treasuries?.totalHoldingsBtc).toBe(500_000);
+    expect(snap.treasuries?.totalValueUsd).toBe(50_000_000_000);
+    expect(snap.treasuries?.companies[0]?.currentValueUsd).toBe(40_000_000_000);
   });
 
   it("filters World Bank regional aggregates and merges GDP, inflation, and growth for sovereign countries", async () => {

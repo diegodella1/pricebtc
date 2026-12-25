@@ -3,7 +3,10 @@ import { join } from "node:path";
 
 import type { MarketSnapshot, VenueSource } from "../../shared/contracts.js";
 import type {
+  BtcTreasuryCompany,
   OrderBookLevel,
+  PredictionCategory,
+  PredictionMarketItem,
   SecurityCategory,
   SecuritySeverity,
   TapeTrade,
@@ -15,10 +18,12 @@ import type {
   TerminalMarketQuote,
   TerminalNetworkData,
   TerminalNewsItem,
+  TerminalPredictionsData,
   TerminalSecurityAlert,
   TerminalSecurityData,
   TerminalSentimentData,
   TerminalSnapshot,
+  TerminalTreasuriesData,
   TradeChokepointStatus,
 } from "../../shared/terminal-contracts.js";
 
@@ -65,8 +70,11 @@ const SYMBOL_SPECS: Array<{
   { symbol: "ZS=F", displaySymbol: "SOY", name: "Soybeans", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/bu" },
   { symbol: "KC=F", displaySymbol: "COFFEE", name: "Coffee Arabica", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/lb" },
   { symbol: "SB=F", displaySymbol: "SUGAR", name: "Sugar #11", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/lb" },
-  // Bitcoin Proxies & Big Tech Stocks
-  { symbol: "IBIT", displaySymbol: "IBIT", name: "iShares BTC ETF", category: "stock", currency: "USD" },
+  // US Spot Bitcoin ETFs & Bitcoin Proxies / Big Tech Stocks
+  { symbol: "IBIT", displaySymbol: "IBIT", name: "iShares BTC ETF (BlackRock)", category: "stock", subCategory: "etf", currency: "USD" },
+  { symbol: "FBTC", displaySymbol: "FBTC", name: "Fidelity Wise Origin BTC", category: "stock", subCategory: "etf", currency: "USD" },
+  { symbol: "ARKB", displaySymbol: "ARKB", name: "ARK 21Shares BTC ETF", category: "stock", subCategory: "etf", currency: "USD" },
+  { symbol: "BITB", displaySymbol: "BITB", name: "Bitwise Bitcoin ETF", category: "stock", subCategory: "etf", currency: "USD" },
   { symbol: "MSTR", displaySymbol: "MSTR", name: "Strategy", category: "stock", currency: "USD" },
   { symbol: "COIN", displaySymbol: "COIN", name: "Coinbase", category: "stock", currency: "USD" },
   { symbol: "MARA", displaySymbol: "MARA", name: "MARA Holdings", category: "stock", currency: "USD" },
@@ -208,6 +216,19 @@ export function assessTradeChokepoints(headlines: TerminalNewsItem[]): TradeChok
   });
 }
 
+export function classifyPredictionTopic(question: string): PredictionCategory {
+  if (/\b(bitcoin|btc|crypto|ethereum|eth|solana|sol|microstrategy|strategy|etf|stablecoin|memecoin)\b/i.test(question)) {
+    return "crypto";
+  }
+  if (/\b(fed|fomc|rate cut|rate hike|recession|inflation|cpi|gdp|tariff|s&p|nasdaq|gold|oil|treasury|dollar|powell)\b/i.test(question)) {
+    return "macro";
+  }
+  if (/\b(war|ceasefire|iran|israel|ukraine|russia|china|taiwan|nato|trump|election|president|senate|congress|sanction|strait|hormuz|gaza)\b/i.test(question)) {
+    return "geopolitics";
+  }
+  return "other";
+}
+
 export function estimateCirculatingBtc(blockHeight: number): number {
   const HALVING_INTERVAL = 210_000;
   let remaining = Math.max(0, Math.floor(blockHeight));
@@ -294,6 +315,8 @@ export class TerminalService {
   private countriesCache: CacheEntry<TerminalCountryMacro[]> | null = null;
   private geopoliticsCache: CacheEntry<TerminalGeopoliticsData> | null = null;
   private securityCache: CacheEntry<TerminalSecurityData> | null = null;
+  private predictionsCache: CacheEntry<TerminalPredictionsData> | null = null;
+  private treasuriesCache: CacheEntry<TerminalTreasuriesData | null> | null = null;
   private newsCache: CacheEntry<TerminalNewsItem[]> | null = null;
   private flowCache: CacheEntry<TerminalFlowSnapshot> | null = null;
 
@@ -308,7 +331,7 @@ export class TerminalService {
     const btcSnapshot = this.getBtcSnapshot();
     const btcPriceUsd = btcSnapshot ? Number(btcSnapshot.priceUsd) : null;
 
-    const [network, derivatives, sentiment, markets, countries, geopolitics, security, news] = await Promise.all([
+    const [network, derivatives, sentiment, markets, countries, geopolitics, security, predictions, treasuries, news] = await Promise.all([
       this.getNetwork(btcPriceUsd),
       this.getDerivatives(),
       this.getSentiment(),
@@ -316,6 +339,8 @@ export class TerminalService {
       this.getCountriesMacro(),
       this.getGeopolitics(),
       this.getSecurity(),
+      this.getPredictions(),
+      this.getTreasuries(btcPriceUsd),
       this.getNews(),
     ]);
 
@@ -349,6 +374,8 @@ export class TerminalService {
       countries,
       geopolitics,
       security,
+      predictions,
+      treasuries,
       news,
     };
   }
@@ -876,6 +903,173 @@ export class TerminalService {
           updatedAt: new Date(this.now()).toISOString(),
         }
       );
+    }
+  }
+
+  private async getPredictions(): Promise<TerminalPredictionsData> {
+    try {
+      return await this.cached(
+        () => this.predictionsCache,
+        (next) => { this.predictionsCache = next; },
+        3 * 60_000,
+        async () => {
+          type GammaMarket = {
+            id?: string;
+            question?: string;
+            slug?: string;
+            outcomes?: string | string[];
+            outcomePrices?: string | string[];
+            volume24hr?: number | string;
+            liquidityNum?: number | string;
+            liquidity?: number | string;
+            endDate?: string;
+            events?: Array<{ slug?: string }>;
+          };
+          const rows = await this.fetchJson<GammaMarket[]>(
+            "https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=40",
+            5_000,
+          );
+          const markets: PredictionMarketItem[] = [];
+          for (const row of Array.isArray(rows) ? rows : []) {
+            if (!row.question || !row.id) continue;
+            let outcomes: unknown = row.outcomes;
+            if (typeof outcomes === "string") {
+              try {
+                outcomes = JSON.parse(outcomes);
+              } catch {
+                outcomes = null;
+              }
+            }
+            let yesIndex = 0;
+            if (Array.isArray(outcomes) && outcomes.length > 0) {
+              const foundIdx = outcomes.findIndex(
+                (label) => typeof label === "string" && label.trim().toLowerCase() === "yes",
+              );
+              if (foundIdx === -1) continue;
+              yesIndex = foundIdx;
+            }
+            let prices: unknown = row.outcomePrices;
+            if (typeof prices === "string") {
+              try {
+                prices = JSON.parse(prices);
+              } catch {
+                prices = null;
+              }
+            }
+            const rawYes = Array.isArray(prices) ? Number(prices[yesIndex]) : Number.NaN;
+            if (!Number.isFinite(rawYes) || rawYes < 0 || rawYes > 1) continue;
+            const yesPercent = Number((rawYes * 100).toFixed(1));
+            const volume24hUsd = Number(row.volume24hr ?? 0);
+            const liquidityUsd = Number(row.liquidityNum ?? row.liquidity ?? 0);
+            const eventSlug = row.events?.[0]?.slug || row.slug;
+            const url = eventSlug
+              ? `https://polymarket.com/event/${encodeURIComponent(eventSlug)}`
+              : "https://polymarket.com";
+            markets.push({
+              id: String(row.id),
+              question: row.question.trim(),
+              url,
+              yesPercent,
+              volume24hUsd: Number.isFinite(volume24hUsd) ? Math.round(volume24hUsd) : 0,
+              liquidityUsd: Number.isFinite(liquidityUsd) ? Math.round(liquidityUsd) : 0,
+              category: classifyPredictionTopic(row.question),
+              endDate: row.endDate ?? null,
+            });
+          }
+          return {
+            markets: markets.slice(0, 16),
+            source: "polymarket",
+            updatedAt: new Date(this.now()).toISOString(),
+          };
+        },
+      );
+    } catch {
+      return (
+        this.predictionsCache?.value ?? {
+          markets: [],
+          source: "polymarket",
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
+    }
+  }
+
+  private async getTreasuries(btcPriceUsd: number | null): Promise<TerminalTreasuriesData | null> {
+    try {
+      const base = await this.cached(
+        () => this.treasuriesCache,
+        (next) => { this.treasuriesCache = next; },
+        6 * 60 * 60_000,
+        async () => {
+          const disk = await this.loadDiskCache<TerminalTreasuriesData>("terminal-btc-treasuries.json", 7 * 24 * 60 * 60_000);
+          try {
+            type CgTreasury = {
+              total_holdings?: number;
+              total_value_usd?: number;
+              companies?: Array<{
+                name?: string;
+                symbol?: string;
+                country?: string;
+                total_holdings?: number;
+                total_entry_value_usd?: number;
+                total_current_value_usd?: number;
+                percentage_of_total_supply?: number;
+              }>;
+            };
+            const payload = await this.fetchJson<CgTreasury>(
+              "https://api.coingecko.com/api/v3/companies/public_treasury/bitcoin",
+              6_000,
+            );
+            const companies: BtcTreasuryCompany[] = (Array.isArray(payload.companies) ? payload.companies : [])
+              .filter((c) => c.name && typeof c.total_holdings === "number" && c.total_holdings > 0)
+              .slice(0, 15)
+              .map((c) => {
+                const holdings = Math.round(c.total_holdings!);
+                return {
+                  name: c.name!,
+                  symbol: c.symbol ?? "",
+                  country: c.country ?? "",
+                  totalHoldingsBtc: holdings,
+                  entryValueUsd: typeof c.total_entry_value_usd === "number" && c.total_entry_value_usd > 0 ? Math.round(c.total_entry_value_usd) : null,
+                  currentValueUsd: typeof c.total_current_value_usd === "number" && c.total_current_value_usd > 0 ? Math.round(c.total_current_value_usd) : null,
+                  percentOfSupply: Number(((holdings / 21_000_000) * 100).toFixed(3)),
+                };
+              });
+            if (companies.length > 0) {
+              const totalHoldingsBtc = Math.round(
+                typeof payload.total_holdings === "number" && payload.total_holdings > 0
+                  ? payload.total_holdings
+                  : companies.reduce((sum, c) => sum + c.totalHoldingsBtc, 0),
+              );
+              const data: TerminalTreasuriesData = {
+                totalHoldingsBtc,
+                totalValueUsd: typeof payload.total_value_usd === "number" ? Math.round(payload.total_value_usd) : null,
+                percentOfSupply: Number(((totalHoldingsBtc / 21_000_000) * 100).toFixed(2)),
+                companies,
+                source: "coingecko",
+                updatedAt: new Date(this.now()).toISOString(),
+              };
+              await this.saveDiskCache("terminal-btc-treasuries.json", data);
+              return data;
+            }
+          } catch {
+            if (disk) return disk;
+          }
+          return disk ?? null;
+        },
+      );
+      if (!base) return null;
+      if (!btcPriceUsd || btcPriceUsd <= 0) return base;
+      return {
+        ...base,
+        totalValueUsd: Math.round(base.totalHoldingsBtc * btcPriceUsd),
+        companies: base.companies.map((c) => ({
+          ...c,
+          currentValueUsd: Math.round(c.totalHoldingsBtc * btcPriceUsd),
+        })),
+      };
+    } catch {
+      return this.treasuriesCache?.value ?? null;
     }
   }
 

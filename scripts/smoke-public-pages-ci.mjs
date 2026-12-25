@@ -43,6 +43,19 @@ const terminalFixture = {
       counts: { critical: 1, aiThreat: 0, cryptoHack: 0, zeroDay: 1 },
       updatedAt: timestamp(),
     },
+    predictions: {
+      markets: [{ id: "pm-1", question: "Will Bitcoin reach $150k this year?", url: "https://polymarket.com/event/btc-150k", yesPercent: 42.5, volume24hUsd: 1_250_000, liquidityUsd: 450_000, category: "crypto", endDate: null }],
+      source: "polymarket",
+      updatedAt: timestamp(),
+    },
+    treasuries: {
+      totalHoldingsBtc: 550_000,
+      totalValueUsd: 49_500_000_000,
+      percentOfSupply: 2.62,
+      companies: [{ name: "Strategy", symbol: "MSTR", country: "US", totalHoldingsBtc: 450_000, entryValueUsd: 28_000_000_000, currentValueUsd: 40_500_000_000, percentOfSupply: 2.143 }],
+      source: "coingecko",
+      updatedAt: timestamp(),
+    },
     news: [],
   }),
   getFlow: async () => ({
