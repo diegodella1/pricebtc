@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { estimateCirculatingBtc, parseRssHeadlines, TerminalService } from "../src/server/services/terminal-service.js";
+import {
+  assessTradeChokepoints,
+  estimateCirculatingBtc,
+  parseRssHeadlines,
+  TerminalService,
+} from "../src/server/services/terminal-service.js";
 
 describe("TerminalService helpers", () => {
   it("estimates deterministic circulating BTC supply from block height", () => {
@@ -32,6 +37,98 @@ describe("TerminalService helpers", () => {
       source: "TestWire",
       publishedAt: "2026-12-25T12:00:00.000Z",
     });
+  });
+
+  it("classifies maritime trade chokepoints honestly from live headlines", () => {
+    const statuses = assessTradeChokepoints([
+      {
+        title: "Container ships rerouted after drone strike in Red Sea",
+        url: "https://gcaptain.com/red-sea-strike",
+        source: "gCaptain Maritime",
+        publishedAt: "2026-12-25T11:00:00Z",
+        topic: "maritime",
+      },
+      {
+        title: "Panama Canal transit bookings steady as winter season begins",
+        url: "https://gcaptain.com/panama-steady",
+        source: "gCaptain Maritime",
+        publishedAt: "2026-12-25T10:00:00Z",
+        topic: "maritime",
+      },
+    ]);
+
+    const redSea = statuses.find((s) => s.id === "red-sea");
+    const panama = statuses.find((s) => s.id === "panama");
+    const hormuz = statuses.find((s) => s.id === "hormuz");
+
+    expect(redSea?.status).toBe("disrupted");
+    expect(redSea?.latestHeadline?.url).toBe("https://gcaptain.com/red-sea-strike");
+    expect(panama?.status).toBe("watch");
+    expect(panama?.headlineCount).toBe(1);
+    expect(hormuz?.status).toBe("normal");
+    expect(hormuz?.latestHeadline).toBeNull();
+  });
+
+  it("filters World Bank regional aggregates and merges GDP, inflation, and growth for sovereign countries", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v2/country?format=json")) {
+        return new Response(JSON.stringify([
+          { page: 1 },
+          [
+            { id: "WLD", iso2Code: "1W", name: "World", region: { id: "NA", value: "Aggregates" } },
+            { id: "USA", iso2Code: "US", name: "United States", region: { id: "NAC", value: "North America" } },
+            { id: "ARG", iso2Code: "AR", name: "Argentina", region: { id: "LCN", value: "Latin America & Caribbean" } },
+          ],
+        ]));
+      }
+      if (url.includes("NY.GDP.MKTP.CD")) {
+        return new Response(JSON.stringify([
+          { page: 1 },
+          [
+            { countryiso3code: "USA", value: 29_000_000_000_000, date: "2024" },
+            { countryiso3code: "ARG", value: 640_000_000_000, date: "2024" },
+          ],
+        ]));
+      }
+      if (url.includes("FP.CPI.TOTL.ZG")) {
+        return new Response(JSON.stringify([
+          { page: 1 },
+          [
+            { countryiso3code: "USA", value: 2.95, date: "2024" },
+            { countryiso3code: "ARG", value: 117.8, date: "2024" },
+          ],
+        ]));
+      }
+      if (url.includes("NY.GDP.MKTP.KD.ZG")) {
+        return new Response(JSON.stringify([
+          { page: 1 },
+          [
+            { countryiso3code: "USA", value: 2.8, date: "2024" },
+            { countryiso3code: "ARG", value: -1.7, date: "2024" },
+          ],
+        ]));
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    const service = new TerminalService({
+      fetcher: fetcher as typeof fetch,
+      getBtcSnapshot: () => ({
+        priceUsd: "100000",
+        change24h: 2.0,
+        marketTimestamp: "2026-12-25T12:00:00Z",
+        receivedAt: "2026-12-25T12:00:00Z",
+        sequence: 1,
+      }),
+    });
+
+    const snap = await service.getSnapshot();
+    expect(snap.countries).toHaveLength(2);
+    expect(snap.countries.map((c) => c.code)).toEqual(["USA", "ARG"]);
+    expect(snap.countries[1]?.inflationPercent).toBe(117.8);
+    expect(snap.countries[1]?.gdpGrowthPercent).toBe(-1.7);
+    expect(snap.gdp.map((g) => g.code)).toEqual(["USA", "ARG"]);
   });
 
   it("computes Coinbase Premium and order book imbalance cleanly", async () => {

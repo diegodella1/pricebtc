@@ -196,4 +196,22 @@ describe("generated SEO documents", () => {
     expect(obsHtml).toContain("claim a Top 21 sponsor slot");
     expect(obsHtml).toContain("Overlay exports are not sponsor placements");
   });
+
+  it("publishes /terminal and /bitcoin-bloomberg-terminal with SEO, AEO, and GEO structured data", async () => {
+    const terminalHtml = await readFile(join(root, "terminal/index.html"), "utf8");
+    const doc = new DOMParser().parseFromString(terminalHtml, "text/html");
+    expect(doc.title).toContain("Bitcoin Bloomberg Terminal");
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://priceb.tc/terminal");
+    expect(doc.querySelector('link[type="text/markdown"]')?.getAttribute("href")).toBe("https://priceb.tc/terminal.md");
+    const schema = JSON.parse(doc.querySelector("#structured-data")!.textContent!);
+    const graphTypes = schema["@graph"].map((n: { "@type": string }) => n["@type"]);
+    expect(graphTypes).toContain("WebApplication");
+    expect(graphTypes).toContain("FAQPage");
+    expect(graphTypes).toContain("BreadcrumbList");
+
+    const guideHtml = await readFile(join(root, "bitcoin-bloomberg-terminal/index.html"), "utf8");
+    const guideDoc = new DOMParser().parseFromString(guideHtml, "text/html");
+    expect(guideDoc.title).toContain("Bitcoin Bloomberg Terminal");
+    expect(guideDoc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://priceb.tc/bitcoin-bloomberg-terminal");
+  });
 });

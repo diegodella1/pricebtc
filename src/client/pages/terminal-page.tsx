@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { SiteHeader } from "../components/site-header.js";
 import { MarketChart } from "../components/market-chart.js";
 import { BtcConverter } from "../components/btc-converter.js";
@@ -8,94 +8,87 @@ import { useCurrencies, useLivePrice, usePriceHistory } from "../hooks/use-marke
 import { useTerminalData, useTerminalFlow } from "../hooks/use-terminal.js";
 import { formatPercent, formatPrice, formatRelativeTime } from "../lib/format.js";
 import { getMarketTelemetry } from "../lib/market-telemetry.js";
+import {
+  clampCols,
+  computeAutoFitLayout,
+  reorderPanels,
+  resizePanelWithAutoBalance,
+  type PanelId,
+  type PanelLayoutItem,
+} from "../lib/terminal-layout.js";
 import type { HistoryRange } from "../../shared/widget-config.js";
 import type { TerminalMarketQuote } from "../../shared/terminal-contracts.js";
 import "../terminal.css";
 
-type PanelId =
-  | "btc-chart"
-  | "order-flow"
-  | "indices"
-  | "commodities"
-  | "stocks"
-  | "derivatives"
-  | "onchain"
-  | "macro-gdp"
-  | "live-tv"
-  | "news-wire"
-  | "converter";
-
-type PanelSize = "sm" | "md" | "lg" | "full";
 type PresetId = "full" | "trader" | "macro" | "core";
 
-interface PanelLayoutItem {
-  id: PanelId;
-  size: PanelSize;
-}
-
-const PANEL_META: Record<PanelId, { title: string; tag: string; defaultSize: PanelSize }> = {
-  "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", defaultSize: "lg" },
-  "order-flow": { title: "Order Book & Whale Tape", tag: "FLOW", defaultSize: "sm" },
-  indices: { title: "Global Indices & FX", tag: "MACRO", defaultSize: "sm" },
-  commodities: { title: "Metals & Commodities", tag: "XAU / OIL", defaultSize: "sm" },
-  stocks: { title: "BTC Proxies & Tech", tag: "EQUITIES", defaultSize: "sm" },
-  derivatives: { title: "Derivatives & Leverage", tag: "PERPS", defaultSize: "sm" },
-  onchain: { title: "Bitcoin On-Chain & Fees", tag: "MEMPOOL", defaultSize: "sm" },
-  "macro-gdp": { title: "Macro, Sentiment & GDP (PBI)", tag: "WORLD BANK", defaultSize: "sm" },
-  "live-tv": { title: "Live Financial TV", tag: "YOUTUBE", defaultSize: "md" },
-  "news-wire": { title: "Market News Wire", tag: "RSS", defaultSize: "md" },
-  converter: { title: "Converter & Alerts", tag: "TOOLS", defaultSize: "md" },
+const PANEL_META: Record<PanelId, { title: string; tag: string; defaultCols: number }> = {
+  "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", defaultCols: 8 },
+  "order-flow": { title: "Order Book & Whale Tape", tag: "FLOW", defaultCols: 4 },
+  geopolitics: { title: "Geopolitics & Trade Routes", tag: "CHOKEPOINTS", defaultCols: 6 },
+  "macro-gdp": { title: "World Economies (190+ Countries)", tag: "WORLD BANK", defaultCols: 6 },
+  indices: { title: "Global Indices & FX", tag: "MACRO", defaultCols: 4 },
+  commodities: { title: "Metals, Energy & Grains", tag: "XAU / OIL / WHEAT", defaultCols: 4 },
+  stocks: { title: "BTC Proxies & Tech", tag: "EQUITIES", defaultCols: 4 },
+  derivatives: { title: "Derivatives & Leverage", tag: "PERPS", defaultCols: 6 },
+  onchain: { title: "Bitcoin On-Chain & Fees", tag: "MEMPOOL", defaultCols: 6 },
+  "live-tv": { title: "Live Financial TV", tag: "YOUTUBE", defaultCols: 6 },
+  "news-wire": { title: "Market News Wire", tag: "RSS", defaultCols: 6 },
+  converter: { title: "Converter & Alerts", tag: "TOOLS", defaultCols: 12 },
 };
 
 const ALL_PANEL_IDS = Object.keys(PANEL_META) as PanelId[];
+const COL_STEPS = [4, 6, 8, 12] as const;
 
 const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = {
   full: {
     label: "Full Terminal",
     panels: [
-      { id: "btc-chart", size: "lg" },
-      { id: "order-flow", size: "sm" },
-      { id: "indices", size: "sm" },
-      { id: "commodities", size: "sm" },
-      { id: "stocks", size: "sm" },
-      { id: "derivatives", size: "sm" },
-      { id: "onchain", size: "sm" },
-      { id: "macro-gdp", size: "sm" },
-      { id: "live-tv", size: "md" },
-      { id: "news-wire", size: "md" },
-      { id: "converter", size: "full" },
+      { id: "btc-chart", cols: 8 },
+      { id: "order-flow", cols: 4 },
+      { id: "geopolitics", cols: 6 },
+      { id: "macro-gdp", cols: 6 },
+      { id: "indices", cols: 4 },
+      { id: "commodities", cols: 4 },
+      { id: "stocks", cols: 4 },
+      { id: "derivatives", cols: 6 },
+      { id: "onchain", cols: 6 },
+      { id: "live-tv", cols: 6 },
+      { id: "news-wire", cols: 6 },
+      { id: "converter", cols: 12 },
     ],
   },
   trader: {
     label: "Trader Desk",
     panels: [
-      { id: "btc-chart", size: "lg" },
-      { id: "order-flow", size: "sm" },
-      { id: "derivatives", size: "md" },
-      { id: "onchain", size: "md" },
-      { id: "converter", size: "md" },
-      { id: "news-wire", size: "md" },
+      { id: "btc-chart", cols: 8 },
+      { id: "order-flow", cols: 4 },
+      { id: "derivatives", cols: 6 },
+      { id: "onchain", cols: 6 },
+      { id: "converter", cols: 6 },
+      { id: "news-wire", cols: 6 },
     ],
   },
   macro: {
-    label: "Macro & TV",
+    label: "Macro & Geopolitics",
     panels: [
-      { id: "btc-chart", size: "md" },
-      { id: "live-tv", size: "md" },
-      { id: "indices", size: "sm" },
-      { id: "commodities", size: "sm" },
-      { id: "macro-gdp", size: "sm" },
-      { id: "stocks", size: "md" },
-      { id: "news-wire", size: "md" },
+      { id: "btc-chart", cols: 6 },
+      { id: "live-tv", cols: 6 },
+      { id: "geopolitics", cols: 6 },
+      { id: "macro-gdp", cols: 6 },
+      { id: "indices", cols: 4 },
+      { id: "commodities", cols: 4 },
+      { id: "stocks", cols: 4 },
+      { id: "news-wire", cols: 12 },
     ],
   },
   core: {
     label: "Bitcoin Core",
     panels: [
-      { id: "btc-chart", size: "lg" },
-      { id: "onchain", size: "sm" },
-      { id: "converter", size: "md" },
-      { id: "derivatives", size: "md" },
+      { id: "btc-chart", cols: 8 },
+      { id: "onchain", cols: 4 },
+      { id: "converter", cols: 6 },
+      { id: "derivatives", cols: 6 },
     ],
   },
 };
@@ -108,43 +101,91 @@ const TV_CHANNELS = [
   { id: "aljazeera", label: "Al Jazeera", channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg" },
 ] as const;
 
-const STORAGE_KEY = "pricebtc:terminal:layout:v1";
-const SIZE_ORDER: PanelSize[] = ["sm", "md", "lg", "full"];
+const TERMINAL_FAQ = [
+  {
+    q: "What is PRICEB.TC Terminal?",
+    a: "PRICEB.TC Terminal is a free, browser-based Bitcoin Bloomberg Terminal and global crypto finance terminal. It combines live BTC/USD market data, order book depth, Coinbase Premium, mempool fees, derivatives funding, global indices (S&P 500, Nasdaq, DXY), metals, oil, agricultural grains (wheat, corn, soybeans, coffee, sugar), World Bank macro data for 190+ countries (GDP, inflation, growth), geopolitics & maritime trade chokepoints, news wire, and on-demand live financial TV.",
+  },
+  {
+    q: "Is this Bitcoin finance terminal really free with no account?",
+    a: "Yes. All 12 terminal panels, custom drag-and-drop layouts, presets, price alerts, and the underlying JSON endpoints (/api/terminal and /api/terminal/flow) are free with no sign-up or paywall. Layouts are stored locally in your browser and can be shared by URL.",
+  },
+  {
+    q: "How do drag-and-drop and auto-resizing windows work?",
+    a: "Drag any panel header to reorder windows live, or drag the right-edge resize handle on any panel to widen or narrow it. Auto-fit automatically balances every row to 12 columns and adapts each panel's internal layout so there are never dead gaps.",
+  },
+  {
+    q: "How does the Geopolitics & Trade Routes monitor evaluate maritime chokepoints?",
+    a: "It monitors 6 strategic corridors (Strait of Hormuz, Bab el-Mandeb/Red Sea, Suez Canal, Panama Canal, Strait of Malacca, and Black Sea/Bosporus) by scanning live maritime and world RSS feeds (gCaptain, BBC World, Al Jazeera) and linking every watch or disruption alert directly to the source headline—never inventing fake blockades.",
+  },
+  {
+    q: "Where do the 190+ countries macro, Bitcoin, and commodity feeds come from?",
+    a: "BTC spot and order flow come from Coinbase Exchange and Binance; on-chain block height, fees, and hashrate come from mempool.space; perpetual funding and open interest come from Binance Futures; GDP, inflation, and growth for 190+ sovereign countries come from the World Bank Open Data API; and equity/commodity quotes (gold, oil, wheat, corn, soybeans, coffee, sugar) are indicative delayed public feeds.",
+  },
+  {
+    q: "Can AI agents or developers read the terminal data programmatically?",
+    a: "Yes. Read live JSON at /api/terminal and /api/terminal/flow, or fetch a clean timestamped Markdown summary at /terminal.md with zero API key required.",
+  },
+] as const;
 
-function parseInitialLayout(): { preset: PresetId | "custom"; panels: PanelLayoutItem[] } {
+const REGION_FILTERS = [
+  { id: "all", label: "All", pattern: null },
+  { id: "americas", label: "Americas", pattern: /America/i },
+  { id: "europe", label: "Europe", pattern: /Europe/i },
+  { id: "asia", label: "Asia", pattern: /Asia/i },
+  { id: "mena", label: "MENA", pattern: /Middle East/i },
+  { id: "africa", label: "Africa", pattern: /Africa/i },
+] as const;
+
+const STORAGE_KEY = "pricebtc:terminal:layout:v3";
+const LEGACY_SIZE_MAP: Record<string, number> = { sm: 4, md: 6, lg: 8, full: 12 };
+
+function parseColsToken(token: string | undefined, fallback: number): number {
+  if (!token) return fallback;
+  if (token in LEGACY_SIZE_MAP) return LEGACY_SIZE_MAP[token]!;
+  const numeric = Number(token);
+  return Number.isFinite(numeric) ? clampCols(numeric) : fallback;
+}
+
+function parseInitialLayout(): { preset: PresetId | "custom"; autoFit: boolean; panels: PanelLayoutItem[] } {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
     const presetParam = params.get("preset") as PresetId | null;
     if (presetParam && presetParam in PRESETS) {
-      return { preset: presetParam, panels: PRESETS[presetParam].panels };
+      return { preset: presetParam, autoFit: true, panels: PRESETS[presetParam].panels };
     }
     const panelsParam = params.get("panels");
     if (panelsParam) {
       const parsed = panelsParam
         .split(",")
         .map((chunk) => {
-          const [id, size] = chunk.split(":");
+          const [id, sizeToken] = chunk.split(":");
           if (!id || !(id in PANEL_META)) return null;
-          const validSize = SIZE_ORDER.includes(size as PanelSize) ? (size as PanelSize) : PANEL_META[id as PanelId].defaultSize;
-          return { id: id as PanelId, size: validSize };
+          const cols = parseColsToken(sizeToken, PANEL_META[id as PanelId].defaultCols);
+          return { id: id as PanelId, cols };
         })
         .filter((item): item is PanelLayoutItem => item !== null);
-      if (parsed.length > 0) return { preset: "custom", panels: parsed };
+      if (parsed.length > 0) return { preset: "custom", autoFit: true, panels: parsed };
     }
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const stored = JSON.parse(raw) as { preset?: PresetId | "custom"; panels?: PanelLayoutItem[] };
+        const stored = JSON.parse(raw) as { preset?: PresetId | "custom"; autoFit?: boolean; panels?: Array<{ id?: string; cols?: number; size?: string }> };
         if (Array.isArray(stored.panels) && stored.panels.length > 0) {
-          const valid = stored.panels.filter((p) => p && p.id in PANEL_META && SIZE_ORDER.includes(p.size));
-          if (valid.length > 0) return { preset: stored.preset ?? "custom", panels: valid };
+          const valid = stored.panels
+            .filter((p): p is { id: PanelId; cols?: number; size?: string } => !!p && typeof p.id === "string" && p.id in PANEL_META)
+            .map((p) => ({
+              id: p.id,
+              cols: typeof p.cols === "number" ? clampCols(p.cols) : parseColsToken(p.size, PANEL_META[p.id].defaultCols),
+            }));
+          if (valid.length > 0) return { preset: stored.preset ?? "custom", autoFit: stored.autoFit ?? true, panels: valid };
         }
       }
     } catch {
       /* Fallback to default preset */
     }
   }
-  return { preset: "full", panels: PRESETS.full.panels };
+  return { preset: "full", autoFit: true, panels: PRESETS.full.panels };
 }
 
 function formatCompactMoney(value: number | null | undefined): string {
@@ -195,15 +236,24 @@ function parseYoutubeCustom(input: string): string | null {
 export function TerminalPage() {
   const initial = useMemo(() => parseInitialLayout(), []);
   const [preset, setPreset] = useState<PresetId | "custom">(initial.preset);
+  const [autoFit, setAutoFit] = useState<boolean>(initial.autoFit);
   const [panels, setPanels] = useState<PanelLayoutItem[]>(initial.panels);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [maximized, setMaximized] = useState<PanelId | null>(null);
   const [dragId, setDragId] = useState<PanelId | null>(null);
   const [dropTargetId, setDropTargetId] = useState<PanelId | null>(null);
+  const [resizingId, setResizingId] = useState<PanelId | null>(null);
   const [sharedCopied, setSharedCopied] = useState(false);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const lastLiveSwapAt = useRef<number>(0);
 
   const [currency, setCurrency] = useState("USD");
   const [range, setRange] = useState<HistoryRange>("24h");
+  const [commodityFilter, setCommodityFilter] = useState<"all" | "metal" | "energy" | "agriculture">("all");
+  const [countryQuery, setCountryQuery] = useState("");
+  const [countryRegion, setCountryRegion] = useState<(typeof REGION_FILTERS)[number]["id"]>("all");
+  const [countrySort, setCountrySort] = useState<"gdp" | "inflation" | "growth">("gdp");
+  const [geoTopic, setGeoTopic] = useState<"all" | "maritime" | "geopolitics">("all");
   const [tvChannel, setTvChannel] = useState<string>("bloomberg");
   const [tvActive, setTvActive] = useState(false);
   const [customTvInput, setCustomTvInput] = useState("");
@@ -216,6 +266,8 @@ export function TerminalPage() {
   const hasFlowPanel = panels.some((p) => p.id === "order-flow");
   const { flow } = useTerminalFlow(hasFlowPanel);
 
+  const computedPanels = useMemo(() => computeAutoFitLayout(panels, autoFit), [panels, autoFit]);
+
   const live = connectionState === "live" && price?.status === "live";
   const numericPrice = price && Number.isFinite(Number(price.price)) ? Number(price.price) : null;
   const displayedPoints = useMemo(
@@ -226,17 +278,17 @@ export function TerminalPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ preset, panels }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ preset, autoFit, panels }));
     } catch {
       /* Storage optional */
     }
-  }, [preset, panels]);
+  }, [preset, autoFit, panels]);
 
   useEffect(() => {
     if (!price) return;
-    document.title = `${formatPrice(price.price, currency)} (${formatPercent(price.change24h)}) · Terminal | PRICEB.TC`;
+    document.title = `${formatPrice(price.price, currency)} (${formatPercent(price.change24h)}) · Free Bitcoin Bloomberg Terminal | PRICEB.TC`;
     return () => {
-      document.title = "PRICEB.TC Terminal — Free Bitcoin & Macro Dashboard";
+      document.title = "Free Bitcoin Bloomberg Terminal — Live Crypto Finance Terminal | PRICEB.TC";
     };
   }, [price, currency]);
 
@@ -269,34 +321,56 @@ export function TerminalPage() {
         if (prev.length === 1) return prev;
         return prev.filter((p) => p.id !== id);
       }
-      return [...prev, { id, size: PANEL_META[id].defaultSize }];
+      return [...prev, { id, cols: PANEL_META[id].defaultCols }];
     });
   }, []);
 
   const cycleSize = useCallback((id: PanelId) => {
     setPreset("custom");
-    setPanels((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        const nextIdx = (SIZE_ORDER.indexOf(item.size) + 1) % SIZE_ORDER.length;
-        return { ...item, size: SIZE_ORDER[nextIdx]! };
-      }),
-    );
-  }, []);
+    setPanels((prev) => {
+      const current = prev.find((p) => p.id === id);
+      if (!current) return prev;
+      const nextCols = COL_STEPS.find((step) => step > current.cols) ?? COL_STEPS[0];
+      return autoFit ? resizePanelWithAutoBalance(prev, id, nextCols) : prev.map((p) => (p.id === id ? { ...p, cols: nextCols } : p));
+    });
+  }, [autoFit]);
 
   const movePanel = useCallback((fromId: PanelId, toId: PanelId) => {
     if (fromId === toId) return;
     setPreset("custom");
-    setPanels((prev) => {
-      const fromIdx = prev.findIndex((p) => p.id === fromId);
-      const toIdx = prev.findIndex((p) => p.id === toId);
-      if (fromIdx === -1 || toIdx === -1) return prev;
-      const copy = [...prev];
-      const [moved] = copy.splice(fromIdx, 1);
-      copy.splice(toIdx, 0, moved!);
-      return copy;
-    });
+    setPanels((prev) => reorderPanels(prev, fromId, toId));
   }, []);
+
+  const startResize = useCallback((id: PanelId, startCols: number, event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const gridEl = gridRef.current;
+    if (!gridEl) return;
+    const gridWidth = gridEl.getBoundingClientRect().width;
+    if (gridWidth <= 0) return;
+
+    const startX = event.clientX;
+    const colWidth = gridWidth / 12;
+    setResizingId(id);
+    setPreset("custom");
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const deltaCols = Math.round((moveEvent.clientX - startX) / colWidth);
+      const targetCols = clampCols(startCols + deltaCols);
+      setPanels((prev) =>
+        autoFit ? resizePanelWithAutoBalance(prev, id, targetCols) : prev.map((p) => (p.id === id ? { ...p, cols: targetCols } : p)),
+      );
+    };
+
+    const onUp = () => {
+      setResizingId(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }, [autoFit]);
 
   const nudgePanel = useCallback((id: PanelId, delta: -1 | 1) => {
     setPreset("custom");
@@ -312,7 +386,7 @@ export function TerminalPage() {
   }, []);
 
   const shareLayout = async () => {
-    const encoded = panels.map((p) => `${p.id}:${p.size}`).join(",");
+    const encoded = panels.map((p) => `${p.id}:${p.cols}`).join(",");
     const url = `${window.location.origin}/terminal?panels=${encodeURIComponent(encoded)}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -325,32 +399,98 @@ export function TerminalPage() {
 
   const indices = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "index"), [terminal?.markets]);
   const commodities = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "commodity"), [terminal?.markets]);
+  const filteredCommodities = useMemo(
+    () => (commodityFilter === "all" ? commodities : commodities.filter((c) => c.subCategory === commodityFilter)),
+    [commodities, commodityFilter],
+  );
   const stocks = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "stock"), [terminal?.markets]);
   const rates = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "rate"), [terminal?.markets]);
   const spx = indices.find((i) => i.displaySymbol === "SPX");
   const dxy = indices.find((i) => i.displaySymbol === "DXY");
   const gold = commodities.find((c) => c.displaySymbol === "XAU");
   const wti = commodities.find((c) => c.displaySymbol === "WTI");
+  const wheat = commodities.find((c) => c.displaySymbol === "WHEAT");
 
-  const gdpComparison = useMemo(() => {
-    const rows = (terminal?.gdp ?? []).map((g) => ({
+  const chokepoints = useMemo(() => terminal?.geopolitics?.chokepoints ?? [], [terminal?.geopolitics?.chokepoints]);
+  const disruptedRoutesCount = useMemo(() => chokepoints.filter((c) => c.status === "disrupted").length, [chokepoints]);
+  const watchRoutesCount = useMemo(() => chokepoints.filter((c) => c.status === "watch").length, [chokepoints]);
+  const filteredGeoHeadlines = useMemo(() => {
+    const all = terminal?.geopolitics?.headlines ?? [];
+    if (geoTopic === "all") return all;
+    return all.filter((h) => h.topic === geoTopic);
+  }, [terminal?.geopolitics?.headlines, geoTopic]);
+
+  const allCountries = useMemo(() => {
+    if (terminal?.countries?.length) return terminal.countries;
+    return (terminal?.gdp ?? []).map((g) => ({
       code: g.code,
-      label: `${g.country} (${g.year})`,
-      value: g.gdpUsd,
-      isBtc: false,
+      iso2: g.code.slice(0, 2),
+      country: g.country,
+      region: "Global",
+      gdpUsd: g.gdpUsd,
+      gdpYear: g.year,
+      inflationPercent: null,
+      inflationYear: null,
+      gdpGrowthPercent: null,
+      growthYear: null,
     }));
-    if (terminal?.btcMarketCapUsd) {
-      rows.push({
+  }, [terminal?.countries, terminal?.gdp]);
+
+  const btcNationRank = useMemo(() => {
+    if (!terminal?.btcMarketCapUsd || !allCountries.length) return null;
+    const higher = allCountries.filter((c) => c.gdpUsd != null && c.gdpUsd > terminal.btcMarketCapUsd!).length;
+    return higher + 1;
+  }, [allCountries, terminal?.btcMarketCapUsd]);
+
+  const filteredCountries = useMemo(() => {
+    const q = countryQuery.trim().toLowerCase();
+    const regionRule = REGION_FILTERS.find((r) => r.id === countryRegion)?.pattern ?? null;
+    type CountryDisplayRow = {
+      code: string;
+      country: string;
+      region: string;
+      gdpUsd: number | null;
+      gdpYear: string | null;
+      inflationPercent: number | null;
+      gdpGrowthPercent: number | null;
+      isBtc?: boolean;
+    };
+
+    const base: CountryDisplayRow[] = allCountries
+      .filter((c) => {
+        if (regionRule && !regionRule.test(c.region)) return false;
+        if (q && !c.country.toLowerCase().includes(q) && !c.code.toLowerCase().includes(q) && !c.region.toLowerCase().includes(q)) {
+          return false;
+        }
+        return true;
+      })
+      .map((c) => ({ ...c }));
+
+    const includeBtc =
+      terminal?.btcMarketCapUsd != null &&
+      countrySort === "gdp" &&
+      countryRegion === "all" &&
+      (q === "" || "bitcoin".includes(q) || "btc".includes(q));
+
+    if (includeBtc) {
+      base.push({
         code: "BTC",
-        label: "Bitcoin Market Cap (Live)",
-        value: terminal.btcMarketCapUsd,
+        country: "Bitcoin Market Cap (Live)",
+        region: "Global Decentralized",
+        gdpUsd: terminal.btcMarketCapUsd,
+        gdpYear: "LIVE",
+        inflationPercent: 0.83,
+        gdpGrowthPercent: null,
         isBtc: true,
       });
     }
-    return rows.sort((a, b) => b.value - a.value);
-  }, [terminal?.gdp, terminal?.btcMarketCapUsd]);
 
-  const maxGdp = gdpComparison[0]?.value ?? 1;
+    return base.sort((a, b) => {
+      if (countrySort === "inflation") return (b.inflationPercent ?? -999) - (a.inflationPercent ?? -999);
+      if (countrySort === "growth") return (b.gdpGrowthPercent ?? -999) - (a.gdpGrowthPercent ?? -999);
+      return (b.gdpUsd ?? -1) - (a.gdpUsd ?? -1);
+    });
+  }, [allCountries, countryQuery, countryRegion, countrySort, terminal?.btcMarketCapUsd]);
 
   const selectedTv = TV_CHANNELS.find((c) => c.id === tvChannel) ?? TV_CHANNELS[0];
   const activeTvSrc =
@@ -487,6 +627,76 @@ export function TerminalPage() {
           </>
         );
 
+      case "geopolitics":
+        return (
+          <>
+            <div className="t-premium-bar">
+              <span>Global Maritime Chokepoints</span>
+              <strong className={disruptedRoutesCount > 0 ? "is-negative" : watchRoutesCount > 0 ? "is-warn" : "is-positive"}>
+                {disruptedRoutesCount > 0
+                  ? `${disruptedRoutesCount} disruption alert${disruptedRoutesCount > 1 ? "s" : ""} in live feeds`
+                  : watchRoutesCount > 0
+                    ? `${watchRoutesCount} corridor${watchRoutesCount > 1 ? "s" : ""} on watch`
+                    : "No active disruption headlines"}
+              </strong>
+            </div>
+            <div className="t-chokepoint-grid" aria-label="Global maritime trade routes monitor">
+              {chokepoints.map((cp) => (
+                <article key={cp.id} className={`t-chokepoint-card is-${cp.status}`}>
+                  <div className="t-chokepoint-card__top">
+                    <strong>{cp.name}</strong>
+                    <span className={`t-status-pill is-${cp.status}`}>
+                      {cp.status === "disrupted" ? "DISRUPTION" : cp.status === "watch" ? "WATCH" : "OPEN / CLEAR"}
+                    </span>
+                  </div>
+                  <div className="t-chokepoint-card__meta">
+                    <span>{cp.region}</span>
+                    <span>{cp.shareLabel}</span>
+                  </div>
+                  <div className="t-chokepoint-card__goods">{cp.keyGoods}</div>
+                  {cp.latestHeadline ? (
+                    <a
+                      href={cp.latestHeadline.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="t-chokepoint-card__evidence"
+                    >
+                      <span>{cp.latestHeadline.title}</span>
+                      <em>{cp.latestHeadline.source}{cp.latestHeadline.publishedAt ? ` · ${formatRelativeTime(cp.latestHeadline.publishedAt)}` : ""}</em>
+                    </a>
+                  ) : (
+                    <span className="t-chokepoint-card__clear">No disruption headlines in current maritime/world RSS feeds</span>
+                  )}
+                </article>
+              ))}
+            </div>
+            <div className="t-filter-pills" role="group" aria-label="Filter geopolitical headlines">
+              {(["all", "maritime", "geopolitics"] as const).map((topic) => (
+                <button
+                  key={topic}
+                  type="button"
+                  aria-pressed={geoTopic === topic}
+                  onClick={() => setGeoTopic(topic)}
+                >
+                  {topic === "all" ? "All Wire" : topic === "maritime" ? "Maritime / Trade" : "Geopolitics"}
+                </button>
+              ))}
+            </div>
+            {filteredGeoHeadlines.length > 0 ? (
+              <div className="t-news-list t-news-list--compact">
+                {filteredGeoHeadlines.slice(0, 8).map((item, idx) => (
+                  <a key={`${item.url}-${idx}`} href={item.url} target="_blank" rel="noopener noreferrer" className="t-news-item">
+                    <strong>{item.title}</strong>
+                    <span>{item.source}{item.publishedAt ? ` · ${formatRelativeTime(item.publishedAt)}` : ""}</span>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="t-muted-note">{terminalLoading ? "Loading maritime & geopolitical wire…" : "No headlines matching this filter right now."}</p>
+            )}
+          </>
+        );
+
       case "commodities":
         return (
           <>
@@ -496,8 +706,25 @@ export function TerminalPage() {
                 <strong style={{ color: "var(--accent)" }}>{terminal.btcInGoldOz.toLocaleString("en-US")} oz</strong>
               </div>
             )}
+            <div className="t-filter-pills" role="group" aria-label="Filter commodities by category">
+              {([
+                ["all", "All"],
+                ["metal", "Metals"],
+                ["energy", "Energy"],
+                ["agriculture", "Agri / Grains"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={commodityFilter === key}
+                  onClick={() => setCommodityFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="t-quote-list">
-              {commodities.length ? commodities.map((q) => (
+              {filteredCommodities.length ? filteredCommodities.map((q) => (
                 <div key={q.symbol} className="t-quote-row">
                   <span className="t-quote-row__sym">{q.displaySymbol}</span>
                   <span className="t-quote-row__name">{q.name}</span>
@@ -506,7 +733,7 @@ export function TerminalPage() {
                     {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
                   </span>
                 </div>
-              )) : <p className="t-muted-note">{terminalLoading ? "Loading metals & energy…" : "Commodities temporarily unavailable"}</p>}
+              )) : <p className="t-muted-note">{terminalLoading ? "Loading metals, energy & grains…" : "Commodities temporarily unavailable"}</p>}
             </div>
           </>
         );
@@ -624,20 +851,89 @@ export function TerminalPage() {
                 <strong>{rates[0] ? `${rates[0].displaySymbol} ${rates[0].price.toFixed(2)}%` : "—"}</strong>
                 <small>{rates[1] ? `${rates[1].displaySymbol} ${rates[1].price.toFixed(2)}%` : "Benchmark yields"}</small>
               </div>
+              <div className="t-stat">
+                <span>Countries Indexed</span>
+                <strong>{allCountries.length || "—"}</strong>
+                <small>World Bank Open Data</small>
+              </div>
+              <div className="t-stat">
+                <span>BTC vs Nations</span>
+                <strong style={{ color: "var(--accent)" }}>{btcNationRank ? `#${btcNationRank}` : "—"}</strong>
+                <small>{formatCompactMoney(terminal?.btcMarketCapUsd)} live mcap</small>
+              </div>
             </div>
-            <div className="t-gdp-list" aria-label="World GDP and Bitcoin Market Cap comparison">
-              {gdpComparison.length ? gdpComparison.slice(0, 8).map((row) => (
-                <div key={row.code} className={`t-gdp-row${row.isBtc ? " is-btc" : ""}`}>
-                  <div className="t-gdp-row__top">
-                    <span>{row.label}</span>
-                    <strong>{formatCompactMoney(row.value)}</strong>
-                  </div>
-                  <div className="t-gdp-row__bar">
-                    <i style={{ width: `${Math.max(3, Math.round((row.value / maxGdp) * 100))}%` }} />
-                  </div>
+
+            <div className="t-country-controls">
+              <input
+                type="search"
+                className="t-country-search"
+                placeholder="Search any country (USA, Argentina, China, Japan…)"
+                aria-label="Search world economies"
+                value={countryQuery}
+                onChange={(e) => setCountryQuery(e.target.value)}
+              />
+              <div className="t-filter-pills" role="group" aria-label="Sort countries by indicator">
+                {([
+                  ["gdp", "GDP (PBI)"],
+                  ["inflation", "Inflation"],
+                  ["growth", "Growth"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={countrySort === key}
+                    onClick={() => setCountrySort(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="t-filter-pills" role="group" aria-label="Filter countries by region">
+              {REGION_FILTERS.map((reg) => (
+                <button
+                  key={reg.id}
+                  type="button"
+                  aria-pressed={countryRegion === reg.id}
+                  onClick={() => setCountryRegion(reg.id)}
+                >
+                  {reg.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredCountries.length ? (
+              <div className="t-country-table" role="region" aria-label="World Bank country macroeconomic table">
+                <div className="t-country-table__head">
+                  <span>Country ({filteredCountries.length})</span>
+                  <span>GDP (PBI)</span>
+                  <span>CPI %</span>
+                  <span>Growth</span>
                 </div>
-              )) : <p className="t-muted-note">{terminalLoading ? "Loading World Bank GDP…" : "GDP dataset temporarily unavailable"}</p>}
-            </div>
+                <div className="t-country-table__rows">
+                  {filteredCountries.map((row) => (
+                    <div key={row.code} className={`t-country-row${row.isBtc ? " is-btc" : ""}`}>
+                      <span className="t-country-row__name">
+                        <strong>{row.country}</strong>
+                        <small>{row.code}{row.gdpYear ? ` · ${row.gdpYear}` : ""}</small>
+                      </span>
+                      <span className="t-country-row__num">{formatCompactMoney(row.gdpUsd)}</span>
+                      <span className={`t-country-row__num${row.inflationPercent != null && row.inflationPercent >= 10 ? " is-negative" : ""}`}>
+                        {row.inflationPercent != null ? `${row.inflationPercent.toFixed(1)}%` : "—"}
+                      </span>
+                      <span className={`t-country-row__num${row.gdpGrowthPercent == null ? "" : row.gdpGrowthPercent >= 0 ? " is-positive" : " is-negative"}`}>
+                        {row.gdpGrowthPercent != null ? `${row.gdpGrowthPercent >= 0 ? "+" : ""}${row.gdpGrowthPercent.toFixed(1)}%` : "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="t-muted-note">
+                {terminalLoading ? "Loading World Bank data for 190+ countries…" : "No matching countries for this filter."}
+              </p>
+            )}
           </>
         );
 
@@ -782,10 +1078,28 @@ export function TerminalPage() {
               <strong>${wti.price.toFixed(2)}</strong>
             </span>
           )}
+          {wheat && (
+            <span className="ribbon-item">
+              <span>WHEAT</span>
+              <strong>{wheat.price.toFixed(0)}¢</strong>
+            </span>
+          )}
           {dxy && (
             <span className="ribbon-item">
               <span>DXY</span>
               <strong>{dxy.price.toFixed(2)}</strong>
+            </span>
+          )}
+          {chokepoints.length > 0 && (
+            <span className="ribbon-item">
+              <span>ROUTES</span>
+              <strong className={disruptedRoutesCount > 0 ? "is-negative" : watchRoutesCount > 0 ? "is-warn" : "is-positive"}>
+                {disruptedRoutesCount > 0
+                  ? `${disruptedRoutesCount} ALERT${disruptedRoutesCount > 1 ? "S" : ""}`
+                  : watchRoutesCount > 0
+                    ? `${watchRoutesCount} WATCH`
+                    : `${chokepoints.length}/${chokepoints.length} CLEAR`}
+              </strong>
             </span>
           )}
           {terminal?.sentiment && (
@@ -820,6 +1134,15 @@ export function TerminalPage() {
           <div className="terminal-bar__right">
             <button
               type="button"
+              className={`terminal-btn${autoFit ? " terminal-btn--accent" : ""}`}
+              aria-pressed={autoFit}
+              onClick={() => setAutoFit((v) => !v)}
+              title="Automatically resize panels so every row fills 100% width with zero gaps"
+            >
+              Auto-fit: {autoFit ? "ON" : "OFF"}
+            </button>
+            <button
+              type="button"
               className="terminal-btn terminal-btn--accent"
               aria-expanded={drawerOpen}
               onClick={() => setDrawerOpen((v) => !v)}
@@ -840,7 +1163,7 @@ export function TerminalPage() {
 
         {drawerOpen && (
           <div className="terminal-drawer" role="region" aria-label="Customize visible terminal panels">
-            <span className="terminal-drawer__label">Toggle panels (drag headers to reorder):</span>
+            <span className="terminal-drawer__label">Toggle panels (drag headers to reorder, drag right edge to resize):</span>
             {ALL_PANEL_IDS.map((id) => {
               const active = panels.some((p) => p.id === id);
               return (
@@ -858,20 +1181,30 @@ export function TerminalPage() {
         )}
       </div>
 
-      {/* Draggable Modular Grid */}
+      {/* Draggable Modular Auto-Fit Grid */}
       <main id="terminal-grid" className="terminal-main">
-        <div className="terminal-grid">
-          {panels.map((item, idx) => {
+        <div ref={gridRef} className="terminal-grid">
+          {computedPanels.map((item, idx) => {
             const meta = PANEL_META[item.id];
             const isMax = maximized === item.id;
+            const panelStyle = { "--panel-cols": String(item.effectiveCols) } as CSSProperties;
             return (
               <section
                 key={item.id}
-                className={`t-panel t-panel--${item.size}${dragId === item.id ? " is-dragging" : ""}${dropTargetId === item.id ? " is-drop-target" : ""}${isMax ? " is-maximized" : ""}`}
+                style={panelStyle}
+                className={`t-panel${dragId === item.id ? " is-dragging" : ""}${dropTargetId === item.id ? " is-drop-target" : ""}${resizingId === item.id ? " is-resizing" : ""}${isMax ? " is-maximized" : ""}`}
                 aria-label={meta.title}
                 onDragOver={(e) => {
                   e.preventDefault();
-                  if (dragId && dragId !== item.id) setDropTargetId(item.id);
+                  e.dataTransfer.dropEffect = "move";
+                  if (dragId && dragId !== item.id) {
+                    setDropTargetId(item.id);
+                    const now = Date.now();
+                    if (now - lastLiveSwapAt.current > 140) {
+                      lastLiveSwapAt.current = now;
+                      movePanel(dragId, item.id);
+                    }
+                  }
                 }}
                 onDragLeave={() => {
                   if (dropTargetId === item.id) setDropTargetId(null);
@@ -895,7 +1228,7 @@ export function TerminalPage() {
                     setDragId(null);
                     setDropTargetId(null);
                   }}
-                  title="Drag to reorder panel"
+                  title="Drag to reorder — neighboring windows auto-fit automatically"
                 >
                   <div className="t-panel__title-wrap">
                     <span className="t-panel__grip" aria-hidden="true">⋮⋮</span>
@@ -904,14 +1237,14 @@ export function TerminalPage() {
                   </div>
                   <div className="t-panel__actions">
                     <button type="button" onClick={() => nudgePanel(item.id, -1)} disabled={idx === 0} title="Move earlier" aria-label={`Move ${meta.title} up`}>↑</button>
-                    <button type="button" onClick={() => nudgePanel(item.id, 1)} disabled={idx === panels.length - 1} title="Move later" aria-label={`Move ${meta.title} down`}>↓</button>
-                    <button type="button" onClick={() => cycleSize(item.id)} title="Cycle panel width (S / M / L / Full)" aria-label={`Resize ${meta.title}`}>
-                      {item.size.toUpperCase()}
+                    <button type="button" onClick={() => nudgePanel(item.id, 1)} disabled={idx === computedPanels.length - 1} title="Move later" aria-label={`Move ${meta.title} down`}>↓</button>
+                    <button type="button" onClick={() => cycleSize(item.id)} title="Cycle panel width (4 / 6 / 8 / 12 cols)" aria-label={`Resize ${meta.title}`}>
+                      {item.effectiveCols}/12
                     </button>
                     <button type="button" onClick={() => setMaximized(isMax ? null : item.id)} title={isMax ? "Restore panel" : "Maximize panel"} aria-label={isMax ? `Restore ${meta.title}` : `Maximize ${meta.title}`}>
                       {isMax ? "⤡" : "⤢"}
                     </button>
-                    {panels.length > 1 && (
+                    {computedPanels.length > 1 && (
                       <button type="button" onClick={() => togglePanel(item.id)} title="Hide panel" aria-label={`Hide ${meta.title}`}>×</button>
                     )}
                   </div>
@@ -919,10 +1252,43 @@ export function TerminalPage() {
                 <div className="t-panel__body">
                   {renderPanelContent(item.id)}
                 </div>
+                {!isMax && (
+                  <div
+                    className="t-panel__resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={`Drag to resize ${meta.title}`}
+                    title="Drag edge to resize — sibling panels auto-adjust"
+                    onPointerDown={(e) => startResize(item.id, item.effectiveCols, e)}
+                  />
+                )}
               </section>
             );
           })}
         </div>
+
+        <section className="terminal-about" aria-labelledby="terminal-about-heading">
+          <div className="terminal-about__head">
+            <h2 id="terminal-about-heading">Free Bitcoin Bloomberg Terminal &amp; Crypto Finance Dashboard</h2>
+            <p>Drag panel headers to rearrange or drag any right edge to resize — Auto-fit keeps every row balanced with zero gaps.</p>
+          </div>
+          <div className="terminal-about__faq">
+            {TERMINAL_FAQ.map((item) => (
+              <details key={item.q}>
+                <summary>{item.q}</summary>
+                <p>{item.a}</p>
+              </details>
+            ))}
+          </div>
+          <nav className="terminal-about__links" aria-label="Terminal resources">
+            <a href="/bitcoin-bloomberg-terminal">About this free Bitcoin Bloomberg Terminal →</a>
+            <a href="/api/terminal">Terminal JSON API</a>
+            <a href="/api/terminal/flow">Order Flow JSON</a>
+            <a href="/terminal.md">Markdown Snapshot (/terminal.md)</a>
+            <a href="/methodology">Price Methodology</a>
+            <a href="/studio">Free OBS Overlays &amp; Widgets</a>
+          </nav>
+        </section>
       </main>
     </div>
   );

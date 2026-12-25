@@ -3,6 +3,7 @@ export interface TerminalMarketQuote {
   displaySymbol: string;
   name: string;
   category: "index" | "commodity" | "stock" | "rate";
+  subCategory?: "metal" | "energy" | "agriculture";
   price: number;
   changePercent: number | null;
   currency: string;
@@ -66,11 +67,42 @@ export interface TerminalGdpEntry {
   year: string;
 }
 
+export interface TerminalCountryMacro {
+  code: string;
+  iso2: string;
+  country: string;
+  region: string;
+  gdpUsd: number | null;
+  gdpYear: string | null;
+  inflationPercent: number | null;
+  inflationYear: string | null;
+  gdpGrowthPercent: number | null;
+  growthYear: string | null;
+}
+
 export interface TerminalNewsItem {
   title: string;
   url: string;
   source: string;
   publishedAt: string | null;
+  topic?: "markets" | "geopolitics" | "maritime";
+}
+
+export interface TradeChokepointStatus {
+  id: string;
+  name: string;
+  region: string;
+  shareLabel: string;
+  keyGoods: string;
+  status: "normal" | "watch" | "disrupted";
+  headlineCount: number;
+  latestHeadline: TerminalNewsItem | null;
+}
+
+export interface TerminalGeopoliticsData {
+  chokepoints: TradeChokepointStatus[];
+  headlines: TerminalNewsItem[];
+  updatedAt: string;
 }
 
 export interface TerminalSnapshot {
@@ -82,6 +114,8 @@ export interface TerminalSnapshot {
   sentiment: TerminalSentimentData | null;
   markets: TerminalMarketQuote[];
   gdp: TerminalGdpEntry[];
+  countries: TerminalCountryMacro[];
+  geopolitics: TerminalGeopoliticsData;
   news: TerminalNewsItem[];
 }
 

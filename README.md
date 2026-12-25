@@ -1,104 +1,108 @@
-# PRICEB.TC
+# PRICEB.TC — Free Bitcoin Bloomberg Terminal & Live BTC Price Engine
 
-Live Bitcoin price, fiat conversion, website embeds, and OBS/Streamlabs overlays. Self-hosted on a Raspberry Pi behind Cloudflare Tunnel.
+**Live at [https://priceb.tc](https://priceb.tc) · Terminal at [https://priceb.tc/terminal](https://priceb.tc/terminal)**
 
-## Product
+PRICEB.TC is a free, zero-account **Bitcoin Bloomberg Terminal**, global crypto & macro finance workspace, timestamped BTC price API, and OBS/website widget studio — self-hosted on a Raspberry Pi behind Cloudflare Tunnel.
 
-- Coinbase BTC/USD ticker over one upstream WebSocket.
-- Server-Sent Events fan-out at most once per second.
-- Indicative fiat conversion from ExchangeRate-API with an atomic disk cache.
-- Coinbase line history for 1h, 24h, and 7d.
-- Six URL-configured embed/overlay layouts; no accounts or database.
-- English UI with a permanent `PRICEB.TC` signature.
-- Pre-rendered Home and Studio documents, route-specific metadata, JSON-LD, sitemap, and `llms.txt`.
+---
 
-## Develop
+## Key Features
 
-Requirements: Node.js 22+, npm 10+, and Chromium for browser tests.
+### 1. Free Bitcoin Bloomberg Terminal (`/terminal`)
+12 modular, **drag-and-drop & auto-fitting** financial windows on a 12-column responsive CSS container-query grid (drag any header to reorder live, drag any right edge to resize, toggle `Auto-fit: ON/OFF`, switch presets, persist in `localStorage`, or share layouts via URL):
 
-```bash
-rtk npm install
-rtk npm run dev
-```
+- **BTC Live Market:** Two-venue volume-weighted BTC/USD index (`Coinbase Exchange + Binance`), interactive Line & OHLC Candlestick charts (`1h / 24h / 7d`), estimated liquidation profile, 160+ currency switcher, and live sats-per-dollar.
+- **Order Book & Whale Tape:** Live Coinbase Level-2 bid/ask depth, bid/ask imbalance bar, real-time **Coinbase Premium** spread (`Coinbase - Binance`), and live trade tape highlighting whale prints (`≥ $25k`).
+- **Geopolitics & Trade Routes Monitor:** Tracks 6 strategic global maritime chokepoints (**Strait of Hormuz**, **Bab el-Mandeb / Red Sea**, **Suez Canal**, **Panama Canal**, **Strait of Malacca**, **Black Sea / Bosporus**) with honest, evidence-based `OPEN / WATCH / DISRUPTION` status derived strictly from live RSS feeds (`gCaptain Maritime`, `BBC World`, `Al Jazeera`) — every alert links directly to its source headline.
+- **World Economies (190+ Countries):** Searchable, region-filterable, sortable **World Bank Open Data** explorer covering **190+ sovereign countries** (GDP / PBI, Inflation %, GDP Growth %) with live Bitcoin Market Cap ranked directly alongside nations, plus US Treasury yields (`US10Y`, `US5Y`) and Fear & Greed sentiment.
+- **Metals, Energy & Grains:** Gold (`XAU` + live `1 BTC in Gold oz`), Silver (`XAG`), Platinum (`PLAT`), Copper, WTI & Brent Crude Oil, Natural Gas, plus Agricultural Commodities (**Wheat**, **Corn**, **Soybeans**, **Coffee**, **Sugar**) with category filter pills (`All | Metals | Energy | Agri / Grains`).
+- **Global Indices & FX:** S&P 500 (`SPX`), Nasdaq 100 (`NDX`), Dow Jones (`DJI`), Volatility (`VIX`), US Dollar Index (`DXY`), and 160+ FX conversions.
+- **BTC Proxies & Tech Equities:** `IBIT`, `MSTR`, `COIN`, `MARA`, `NVDA`, `AAPL`, `MSFT`, `TSLA`.
+- **Bitcoin On-Chain & Mempool:** Block height, recommended fees (`sat/vB` + USD estimate), hashrate (`EH/s`), difficulty adjustment progress, circulating supply, and halving countdown via `mempool.space`.
+- **Derivatives & Leverage:** Binance Futures 8-hour funding rate, Open Interest (BTC & USD), Perp–Spot basis, and Long/Short account ratio.
+- **Live Financial TV:** On-demand privacy-enhanced (`youtube-nocookie.com`) embeds for Bloomberg TV, Yahoo Finance, DW News, France 24, Al Jazeera, or any custom YouTube Live URL.
+- **Market News Wire:** Live sanitized RSS headlines (`CoinDesk`, `Bitcoin Magazine`, `CNBC Markets`).
+- **Converter & Local Alerts:** Instant BTC / Sats / Fiat converter and browser price alerts with zero account required.
 
-Frontend runs on `http://127.0.0.1:5173`; Vite proxies APIs to Fastify on port `3466`.
+### 2. Live Bitcoin Price, History & Widget Studio
+- **Home (`/`):** Real-time BTC/USD two-venue index over Server-Sent Events (SSE), 24h range gauge, venue spread breakdown, interactive charts, 160+ currency picker, converter, and dynamic `/og-image.png` sparkline cards.
+- **Price History (`/price-history`):** Daily BTC/USD OHLC since launch with range filtering and CSV/JSON export.
+- **Widget & OBS Studio (`/studio`):** Free customizable website embeds (`/embed`) and transparent OBS/Streamlabs Browser Source overlays (`/overlay`).
+- **SEO, AEO & GEO Ready:** Pre-rendered route HTML, `WebApplication` / `FAQPage` / `BreadcrumbList` JSON-LD, `/bitcoin-bloomberg-terminal` guide, `/sitemap.xml`, `/llms.txt`, `/bitcoin-price.md`, and live `/terminal.md` for AI agents and search engines.
+- **Top 21 Sponsorship (`/sponsors`):** Soft-OPEN crypto-only sponsorship leaderboard ranked by cumulative contributions (`BTC`, `USDT`, `USDC`).
 
-Quality gate:
+---
 
-```bash
-rtk npm run check
-rtk npm run e2e
-```
+## Public API & Agent Endpoints (No API Key Required)
 
-## Sats Bid
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/price?currency=USD` | Timestamped BTC spot observation (`method`, `sources[]`, `status`, `marketTimestamp`). |
+| `GET /api/stream?currency=USD` | Server-Sent Events (`price` and `status` events, max ~1 Hz). |
+| `GET /api/history?currency=USD&range=24h` | Converted price history (`1h`, `24h`, `7d`) or daily OHLC (`granularity=1d&since=launch`). |
+| `GET /api/currencies` | Supported 160+ currency metadata. |
+| `GET /api/terminal` | Consolidated live Terminal JSON (on-chain, derivatives, sentiment, markets, metals/energy/grains, 190+ countries macro, geopolitics & trade chokepoints, news wire). |
+| `GET /api/terminal/flow` | Live Coinbase Level-2 order book, recent whale tape, and Coinbase Premium spread. |
+| `GET /terminal.md` | Timestamped Markdown snapshot of the full terminal for LLM / agent retrieval. |
+| `GET /bitcoin-price.md` | Timestamped BTC/USD Markdown observation. |
+| `GET /llms.txt` | Machine-readable site & endpoint directory for AI systems. |
+| `GET /healthz` | Market, FX, stream, watcher, and process health. |
+| `GET /embed?...` / `GET /overlay?...` | Allowlisted, versioned widget and OBS overlay renderers (no arbitrary CSS/HTML). |
 
-Daily paid participation is implemented as an optional module with PostgreSQL,
-a separate verification worker, mock payments and a BTCPay adapter. It adds a Top Spot
-beside the BTC price, public rankings/history, participation and an operator console.
-UI and invoice creation are **off by default**. Real Lightning payments have not
-been verified on an operator's store; do not enable production bidding yet.
+---
 
-See [Sats Bid setup, architecture and operations](docs/SATS-BID.md) for reproducible
-local commands, API paths, configuration, verification evidence and launch requirements.
-Use `npm run build:preview` on a running installation: ordinary `npm run build`
-replaces the active `dist` assets.
+## Local Development
 
-## Market interfaces
-
-- `GET /api/stream?currency=USD` — SSE events named `price` and `status`.
-- `GET /api/price?currency=USD` — current converted snapshot.
-- `GET /api/history?currency=USD&range=24h` — converted line points.
-- `GET /api/currencies` — supported metadata, never raw exchange rates.
-- `GET /healthz` — market, FX, stream, and process health.
-- `/embed?...` and `/overlay?...` — stable versioned renderers.
-
-Widget parameters: `v`, `currency`, `layout`, `theme`, `accent`, `text`, `surface`, `font`, `scale`, `background`, `change`, `chart`, `range`, and `motion`. Values are allowlisted; arbitrary CSS/HTML is never accepted.
-
-## Deploy
-
-Build, test, install the hardened systemd unit, and start the local service:
+Requirements: **Node.js 22+**, **npm 10+**, and **Chromium** for smoke/browser tests.
 
 ```bash
-rtk bash scripts/deploy_release.sh
+npm install
+npm run dev
 ```
 
-Configure and validate the existing named Cloudflare Tunnel ingress:
+Frontend runs on `http://127.0.0.1:5173`; Vite proxies API requests to Fastify on `127.0.0.1:3466`.
+
+### Verification & Preview Build
+
+> **Important on production hosts:** Active `dist` is an atomic release symlink (`.data/releases/...`). Always use `npm run build:preview` for local verification — never overwrite `dist` directly with `npm run build`.
 
 ```bash
-rtk bash scripts/configure_cloudflared.sh
+npm run typecheck
+npm run lint
+npm run test
+npm run build:preview
+node --import tsx scripts/smoke-public-pages-ci.mjs .data/sats-preview/client
+npm run test:deployment
 ```
 
-In Cloudflare, onboard `priceb.tc` as a full zone and confirm its assigned nameservers are `aragorn.ns.cloudflare.com` and `reza.ns.cloudflare.com`. Then add these proxied records:
+---
 
-| Type | Name | Target |
-| --- | --- | --- |
-| CNAME | `@` | `55ecc138-2b04-4678-b3cf-5460da1aa1ff.cfargotunnel.com` |
-| CNAME | `www` | `55ecc138-2b04-4678-b3cf-5460da1aa1ff.cfargotunnel.com` |
+## Production Deployment
 
-The script deliberately does not create DNS records: this Raspberry Pi's existing `cert.pem` is scoped to another zone, so using `cloudflared tunnel route dns` here could create a relative record in that zone.
-
-Run public smoke checks after DNS resolves:
+Run the atomic release script (requires a clean `git status`; builds in an isolated release dir, runs verification, switches symlink, restarts `pricebtc.service`, and runs public smoke checks):
 
 ```bash
-rtk bash scripts/smoke-production.sh
+bash scripts/deploy_release.sh
 ```
 
-See [operations runbook](docs/OPERATIONS.md) for verification and rollback.
-
-## Static hosting / FreeHosting
-
-Build the browser-only edition with:
+Public smoke verification:
 
 ```bash
-rtk npm run build:static
+bash scripts/smoke-production.sh
 ```
 
-Upload the contents of `pricebtc-freehosting/` to the hosting document root. It contains physical
-`studio/`, `embed/`, and `overlay/` routes, a static 404, SEO/AEO discovery files, and needs no Node.js process. Market data comes directly
-from Coinbase in the browser; fiat rates come from the ExchangeRate-API open endpoint.
+See [docs/OPERATIONS.md](docs/OPERATIONS.md) for systemd hardening, Cloudflare Tunnel setup, and rollback procedures, and [docs/SATS-BID.md](docs/SATS-BID.md) for optional sponsor/bidding architecture details.
 
-## Data notice
+---
 
-BTC/USD is the latest Coinbase Exchange trade. Other currencies use indicative daily FX conversion and may differ from locally available rates. Data is informational, not financial advice. FX attribution: [ExchangeRate-API](https://www.exchangerate-api.com).
+## Data Provenance & Notice
 
-Inquiries: [contact@foreign.rodeo](mailto:contact@foreign.rodeo).
+- **BTC/USD Spot:** Disclosed two-venue 24h-volume-weighted index (`Coinbase Exchange BTC-USD` + `Binance BTCUSDT`) with explicit degraded/outlier/stale rules documented at [`/methodology`](https://priceb.tc/methodology).
+- **FX Conversions:** Indicative daily conversions via [ExchangeRate-API](https://www.exchangerate-api.com).
+- **Bitcoin On-Chain:** [mempool.space](https://mempool.space) public API.
+- **Derivatives:** Binance Futures public API.
+- **World Economies (190+ Countries):** [World Bank Open Data API](https://data.worldbank.org) (`NY.GDP.MKTP.CD`, `FP.CPI.TOTL.ZG`, `NY.GDP.MKTP.KD.ZG`), cached on disk.
+- **Equities, Indices & Commodities (Metals, Energy, Grains):** Indicative delayed public market quotes.
+- **Geopolitics & Trade Chokepoints:** Evidence-based RSS signal matching (`gCaptain Maritime`, `BBC World`, `Al Jazeera`); never fabricated.
+
+All data is informational and indicative, not financial advice. Inquiries: [contact@foreign.rodeo](mailto:contact@foreign.rodeo).

@@ -9,6 +9,8 @@
     "/sponsors",
     "/methodology",
     "/price-history",
+    "/terminal",
+    "/bitcoin-bloomberg-terminal",
     "/bitcoin-price-widget",
     "/bitcoin-obs-overlay"
   ],
@@ -102,6 +104,38 @@
         [
           "Sponsorship",
           "The OBS overlay is a free Browser Source utility. If you want your project visible beside the live Bitcoin price on PRICEB.TC, claim a Top 21 sponsor slot at /sponsors#claim with crypto. Overlay exports are not sponsor placements."
+        ]
+      ]
+    },
+    {
+      "path": "/bitcoin-bloomberg-terminal",
+      "title": "Free Bitcoin Bloomberg Terminal & Crypto Finance Terminal | PRICEB.TC",
+      "heading": "Free Bitcoin Bloomberg Terminal — Live Crypto, Macro & Geopolitics Workspace",
+      "description": "Use PRICEB.TC Terminal as a free, zero-account Bitcoin Bloomberg Terminal alternative: 12 draggable auto-fit panels for live BTC/USD order book, whale tape, mempool fees, derivatives, gold, oil, wheat & grains, 190+ countries World Bank GDP/inflation, geopolitics & maritime trade routes, news wire, and live financial TV.",
+      "sections": [
+        [
+          "A free crypto finance terminal with no account or paywall",
+          "Traditional institutional market terminals cost tens of thousands of dollars per year. PRICEB.TC Terminal (/terminal) brings essential live Bitcoin, global macro for 190+ sovereign countries, agricultural & energy commodities, and maritime trade route monitoring into a fast, free browser workspace with zero sign-up, zero popups, and direct public JSON endpoints."
+        ],
+        [
+          "Draggable windows with automatic row auto-fit",
+          "Every module inside /terminal is a modular window. Drag any panel header to reorder live or drag the right-edge resize handle to widen or narrow a panel. Auto-fit automatically balances every row to 12 columns and adapts each panel's internal layout so there are never empty gaps. Save your custom desk in localStorage or share it via URL."
+        ],
+        [
+          "Geopolitics & global maritime trade chokepoints",
+          "Track 6 strategic global trade corridors—Strait of Hormuz, Bab el-Mandeb/Red Sea, Suez Canal, Panama Canal, Strait of Malacca, and Black Sea/Bosporus—evaluated strictly from live maritime and world RSS headlines (gCaptain Maritime, BBC World, Al Jazeera). Every watch or disruption flag links directly to the source headline with zero fabricated alerts."
+        ],
+        [
+          "World Economies (190+ countries), commodities & grains",
+          "Search and filter 190+ sovereign economies from the World Bank Open Data API by GDP (PBI), inflation %, and GDP growth %—with Bitcoin's live market cap ranked directly alongside nations. Track S&P 500, Nasdaq 100, Dow Jones, VIX, DXY, US Treasuries, Gold (XAU + BTC in Gold oz), Silver, Platinum, Copper, WTI/Brent Oil, NatGas, and agricultural commodities (Wheat, Corn, Soybeans, Coffee, Sugar)."
+        ],
+        [
+          "Live Bitcoin spot, order book, mempool, derivatives & live TV",
+          "Follow BTC/USD via our two-venue index (Coinbase + Binance) with OHLC candles, Coinbase Level-2 depth, Coinbase Premium, whale tape, mempool.space fees & halving countdown, Binance Futures funding & open interest, Fear & Greed sentiment, RSS news wire, and on-demand official YouTube live financial TV (Bloomberg TV, Yahoo Finance, DW, France 24, Al Jazeera)."
+        ],
+        [
+          "Open JSON API and Markdown snapshot for developers and AI agents",
+          "Software agents and developers can query the same live terminal data without an API key via GET /api/terminal, GET /api/terminal/flow, or the human- and LLM-readable Markdown snapshot at /terminal.md. Market quotes for traditional equities and commodities are indicative delayed public data and are not financial advice."
         ]
       ]
     }
