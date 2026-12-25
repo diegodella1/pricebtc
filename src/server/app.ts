@@ -231,6 +231,69 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     return terminalService.getFlow();
   });
 
+  app.get("/terminal.md", async (_request, reply) => {
+    const [observation, snap] = await Promise.all([
+      Promise.resolve(readObservation(options, "USD")),
+      terminalService.getSnapshot(),
+    ]);
+    const lines: string[] = [
+      "# PRICEB.TC Free Bitcoin Bloomberg Terminal — Live Snapshot",
+      "",
+      `- Updated: ${snap.updatedAt}`,
+      `- Canonical Terminal: https://priceb.tc/terminal`,
+      `- JSON API: https://priceb.tc/api/terminal`,
+      "",
+      "## Bitcoin Spot",
+      observation
+        ? `- BTC/USD: $${Number(observation.price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${observation.change24h >= 0 ? "+" : ""}${observation.change24h.toFixed(2)}% 24h) · Status: ${observation.status}`
+        : "- BTC/USD: unavailable",
+      snap.btcMarketCapUsd ? `- Market Cap: $${(snap.btcMarketCapUsd / 1e12).toFixed(2)}T USD` : "",
+      snap.btcInGoldOz ? `- 1 BTC in Gold (XAU): ${snap.btcInGoldOz} oz` : "",
+      "",
+      "## Bitcoin On-Chain & Derivatives",
+      snap.network
+        ? `- Block Height: #${snap.network.blockHeight} · Fastest Fee: ${snap.network.fees.fastest} sat/vB · Hashrate: ${snap.network.hashrateEh ?? "—"} EH/s · Next Halving: ${snap.network.supply.blocksToHalving} blocks`
+        : "- On-chain: temporarily unavailable",
+      snap.derivatives
+        ? `- Binance Futures Funding (8h): ${(snap.derivatives.fundingRate * 100).toFixed(4)}% · Open Interest: ${snap.derivatives.openInterestUsd ? `$${(snap.derivatives.openInterestUsd / 1e9).toFixed(2)}B` : "—"} · Basis: $${snap.derivatives.basisUsd}`
+        : "- Derivatives: temporarily unavailable",
+      snap.sentiment ? `- Fear & Greed Index: ${snap.sentiment.value}/100 (${snap.sentiment.label})` : "",
+      "",
+      "## Global Indices, Metals, Energy, Grains & Equities (Indicative / Delayed)",
+      ...snap.markets.map(
+        (m) => `- ${m.displaySymbol} (${m.name}): ${m.category === "rate" ? `${m.price.toFixed(2)}%` : `${m.category !== "index" && m.currency === "USD" ? "$" : ""}${m.price.toFixed(2)}${m.unit ?? ""}`}${m.changePercent != null ? ` (${m.changePercent >= 0 ? "+" : ""}${m.changePercent.toFixed(2)}%)` : ""}`,
+      ),
+      "",
+      `## World Bank Macro Reference (${snap.countries.length} Sovereign Countries Indexed)`,
+      ...(snap.countries.length
+        ? snap.countries.slice(0, 12).map(
+            (c) =>
+              `- ${c.country} (${c.code}): GDP ${c.gdpUsd ? `$${(c.gdpUsd / 1e12).toFixed(2)}T` : "—"} · Inflation ${c.inflationPercent != null ? `${c.inflationPercent.toFixed(1)}%` : "—"} · Growth ${c.gdpGrowthPercent != null ? `${c.gdpGrowthPercent >= 0 ? "+" : ""}${c.gdpGrowthPercent.toFixed(1)}%` : "—"}`,
+          )
+        : snap.gdp.slice(0, 8).map((g) => `- ${g.country} (${g.year}): $${(g.gdpUsd / 1e12).toFixed(2)}T USD`)),
+      "",
+      "## Geopolitics & Global Trade Chokepoints (Live RSS Evidence)",
+      ...snap.geopolitics.chokepoints.map(
+        (cp) =>
+          `- ${cp.name} (${cp.region}): ${cp.status.toUpperCase()} · ${cp.shareLabel}${cp.latestHeadline ? ` · Latest: "${cp.latestHeadline.title}" (${cp.latestHeadline.source})` : ""}`,
+      ),
+      "",
+      `## Cyber, AI Threats & Crypto Hacks (${snap.security.counts.critical} Critical · ${snap.security.counts.aiThreat} AI · ${snap.security.counts.cryptoHack} Crypto Hacks)`,
+      ...snap.security.alerts.slice(0, 8).map(
+        (a) => `- [${a.severity.toUpperCase()} · ${a.category}] ${a.title} (${a.source})`,
+      ),
+      "",
+      "Data is informational and indicative, not financial advice.",
+    ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
+
+    reply
+      .header("Cache-Control", "no-store")
+      .header("X-Robots-Tag", "noindex, follow")
+      .header("Link", '<https://priceb.tc/terminal>; rel="canonical"')
+      .type("text/markdown; charset=utf-8");
+    return `${lines.join("\n")}\n`;
+  });
+
   const futures = new Map<HistoryRange, { expires: number; data: Promise<ZoneSnapshot> }>();
   app.get("/api/liquidation-zones", async (request, reply) => {
     const parsed = RANGE_SCHEMA.safeParse((request.query as { range?: string }).range);

@@ -152,4 +152,16 @@ describe("crawlable price documents", () => {
     const ogMatch2 = html2.match(/og:image" content="([^"]*)"/);
     expect(ogMatch1?.[1]).not.toBe(ogMatch2?.[1]);
   });
+
+  it("serves /terminal.md as live no-store Markdown with canonical link to /terminal", async () => {
+    const timestamp = new Date().toISOString();
+    const app = await frontend({ priceUsd: "95123.45", change24h: 1.8, marketTimestamp: timestamp, receivedAt: timestamp, sequence: 1, high24h: null, low24h: null, volume24h: null });
+    const response = await app.inject("/terminal.md");
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/markdown");
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.headers.link).toContain("https://priceb.tc/terminal");
+    expect(response.body).toContain("PRICEB.TC Free Bitcoin Bloomberg Terminal");
+    expect(response.body).toContain("$95,123.45");
+  });
 });

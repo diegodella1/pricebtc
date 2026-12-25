@@ -4,15 +4,22 @@ import { join } from "node:path";
 import type { MarketSnapshot, VenueSource } from "../../shared/contracts.js";
 import type {
   OrderBookLevel,
+  SecurityCategory,
+  SecuritySeverity,
   TapeTrade,
+  TerminalCountryMacro,
   TerminalDerivativesData,
   TerminalFlowSnapshot,
   TerminalGdpEntry,
+  TerminalGeopoliticsData,
   TerminalMarketQuote,
   TerminalNetworkData,
   TerminalNewsItem,
+  TerminalSecurityAlert,
+  TerminalSecurityData,
   TerminalSentimentData,
   TerminalSnapshot,
+  TradeChokepointStatus,
 } from "../../shared/terminal-contracts.js";
 
 type Fetcher = typeof fetch;
@@ -33,6 +40,7 @@ const SYMBOL_SPECS: Array<{
   displaySymbol: string;
   name: string;
   category: TerminalMarketQuote["category"];
+  subCategory?: TerminalMarketQuote["subCategory"];
   currency: string;
   unit?: string;
 }> = [
@@ -42,13 +50,21 @@ const SYMBOL_SPECS: Array<{
   { symbol: "^DJI", displaySymbol: "DJI", name: "Dow Jones", category: "index", currency: "USD" },
   { symbol: "^VIX", displaySymbol: "VIX", name: "CBOE Volatility", category: "index", currency: "PTS" },
   { symbol: "DX-Y.NYB", displaySymbol: "DXY", name: "US Dollar Index", category: "index", currency: "PTS" },
-  // Commodities & Metals
-  { symbol: "GC=F", displaySymbol: "XAU", name: "Gold", category: "commodity", currency: "USD", unit: "/oz" },
-  { symbol: "SI=F", displaySymbol: "XAG", name: "Silver", category: "commodity", currency: "USD", unit: "/oz" },
-  { symbol: "CL=F", displaySymbol: "WTI", name: "Crude Oil WTI", category: "commodity", currency: "USD", unit: "/bbl" },
-  { symbol: "BZ=F", displaySymbol: "BRENT", name: "Brent Crude", category: "commodity", currency: "USD", unit: "/bbl" },
-  { symbol: "HG=F", displaySymbol: "COPPER", name: "Copper", category: "commodity", currency: "USD", unit: "/lb" },
-  { symbol: "NG=F", displaySymbol: "NATGAS", name: "Natural Gas", category: "commodity", currency: "USD", unit: "/MMBtu" },
+  // Metals
+  { symbol: "GC=F", displaySymbol: "XAU", name: "Gold", category: "commodity", subCategory: "metal", currency: "USD", unit: "/oz" },
+  { symbol: "SI=F", displaySymbol: "XAG", name: "Silver", category: "commodity", subCategory: "metal", currency: "USD", unit: "/oz" },
+  { symbol: "HG=F", displaySymbol: "COPPER", name: "Copper", category: "commodity", subCategory: "metal", currency: "USD", unit: "/lb" },
+  { symbol: "PL=F", displaySymbol: "PLAT", name: "Platinum", category: "commodity", subCategory: "metal", currency: "USD", unit: "/oz" },
+  // Energy
+  { symbol: "CL=F", displaySymbol: "WTI", name: "Crude Oil WTI", category: "commodity", subCategory: "energy", currency: "USD", unit: "/bbl" },
+  { symbol: "BZ=F", displaySymbol: "BRENT", name: "Brent Crude", category: "commodity", subCategory: "energy", currency: "USD", unit: "/bbl" },
+  { symbol: "NG=F", displaySymbol: "NATGAS", name: "Natural Gas", category: "commodity", subCategory: "energy", currency: "USD", unit: "/MMBtu" },
+  // Agriculture / Grains & Softs
+  { symbol: "ZW=F", displaySymbol: "WHEAT", name: "Wheat (CBOT)", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/bu" },
+  { symbol: "ZC=F", displaySymbol: "CORN", name: "Corn (CBOT)", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/bu" },
+  { symbol: "ZS=F", displaySymbol: "SOY", name: "Soybeans", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/bu" },
+  { symbol: "KC=F", displaySymbol: "COFFEE", name: "Coffee Arabica", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/lb" },
+  { symbol: "SB=F", displaySymbol: "SUGAR", name: "Sugar #11", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/lb" },
   // Bitcoin Proxies & Big Tech Stocks
   { symbol: "IBIT", displaySymbol: "IBIT", name: "iShares BTC ETF", category: "stock", currency: "USD" },
   { symbol: "MSTR", displaySymbol: "MSTR", name: "Strategy", category: "stock", currency: "USD" },
@@ -63,14 +79,134 @@ const SYMBOL_SPECS: Array<{
   { symbol: "^FVX", displaySymbol: "US5Y", name: "US 5Y Treasury", category: "rate", currency: "%", unit: "%" },
 ];
 
-const RSS_FEEDS = [
-  { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
-  { source: "Bitcoin Magazine", url: "https://bitcoinmagazine.com/.rss/full/" },
-  { source: "CNBC Markets", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258" },
+const MARKET_RSS_FEEDS = [
+  { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/", topic: "markets" as const },
+  { source: "Bitcoin Magazine", url: "https://bitcoinmagazine.com/.rss/full/", topic: "markets" as const },
+  { source: "CNBC Markets", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258", topic: "markets" as const },
+];
+
+const GEOPOLITICS_RSS_FEEDS = [
+  { source: "gCaptain Maritime", url: "https://gcaptain.com/feed/", topic: "maritime" as const },
+  { source: "BBC World", url: "https://feeds.bbci.co.uk/news/world/rss.xml", topic: "geopolitics" as const },
+  { source: "Al Jazeera", url: "https://www.aljazeera.com/xml/rss/all.xml", topic: "geopolitics" as const },
+];
+
+const SECURITY_RSS_FEEDS = [
+  { source: "BleepingComputer", url: "https://www.bleepingcomputer.com/feed/" },
+  { source: "The Hacker News", url: "https://feeds.feedburner.com/TheHackersNews" },
+  { source: "Cointelegraph Hacks", url: "https://cointelegraph.com/rss/tag/hacks" },
+  { source: "Rekt News", url: "https://rekt.news/rss/feed.xml" },
+];
+
+const AI_THREAT_PATTERN =
+  /\b(ai\b|llm|chatgpt|claude|gemini|openai|anthropic|deepfake|prompt injection|model poisoning|agentic|copilot|ai-powered|voice cloning|mcp server|artificial intelligence)\b/i;
+const CRYPTO_HACK_PATTERN =
+  /\b(crypto|bitcoin|btc|eth|ethereum|defi|wallet|drain|drainer|bridge|exchange|ledger|trezor|seed phrase|smart contract|rekt|solana|usdt|usdc|protocol|stolen|launder|lazarus|north korea|rug pull|exploit)\b/i;
+const ZERODAY_PATTERN =
+  /\b(cve-\d{4}-\d+|zero-day|0-day|0day|rce|remote code execution|actively exploited|cisa|kev|patch tuesday|critical flaw|privilege escalation|unpatched)\b/i;
+const CRITICAL_SIGNAL =
+  /\b(zero-day|0-day|0day|actively exploited|rce|remote code execution|drained|million stolen|\$\d+m|critical|emergency patch|mass exploit|supply chain attack|backdoor|worm)\b/i;
+const HIGH_SIGNAL =
+  /\b(hack|hacked|breach|ransomware|malware|phishing|vulnerability|cve-\d{4}|exploit|flaw|leak|leaked|prompt injection|deepfake|trojan|infostealer|botnet|attack)\b/i;
+
+export function classifySecurityItem(
+  title: string,
+  source: string,
+): { category: SecurityCategory; severity: SecuritySeverity; cveId?: string } {
+  const cveMatch = /\b(CVE-\d{4}-\d{4,7})\b/i.exec(title);
+  const cveId = cveMatch?.[1]?.toUpperCase();
+
+  let category: SecurityCategory = "breach";
+  if (AI_THREAT_PATTERN.test(title)) {
+    category = "ai-threat";
+  } else if (source === "Rekt News" || source === "Cointelegraph Hacks" || CRYPTO_HACK_PATTERN.test(title)) {
+    category = "crypto-hack";
+  } else if (cveId || ZERODAY_PATTERN.test(title)) {
+    category = "zero-day";
+  }
+
+  const severity: SecuritySeverity =
+    source === "CISA KEV" || CRITICAL_SIGNAL.test(title)
+      ? "critical"
+      : HIGH_SIGNAL.test(title) || category === "ai-threat" || category === "crypto-hack"
+        ? "high"
+        : "info";
+
+  return { category, severity, ...(cveId ? { cveId } : {}) };
+}
+
+const CHOKEPOINT_DEFS = [
+  {
+    id: "hormuz",
+    name: "Strait of Hormuz",
+    region: "Persian Gulf",
+    shareLabel: "~20% global oil & LNG",
+    keyGoods: "Crude oil, LNG, petrochemicals",
+    pattern: /\b(hormuz|persian gulf|iran(?:ian)?\s+(?:navy|tanker|strait|blockade|seiz))\b/i,
+  },
+  {
+    id: "red-sea",
+    name: "Bab el-Mandeb / Red Sea",
+    region: "Horn of Africa · Yemen",
+    shareLabel: "~12% global seaborne trade",
+    keyGoods: "Containers, oil, Asia–Europe freight",
+    pattern: /\b(red sea|bab el-mandeb|bab al-mandab|houthi|gulf of aden|yemen.*ship)\b/i,
+  },
+  {
+    id: "suez",
+    name: "Suez Canal",
+    region: "Egypt · Mediterranean",
+    shareLabel: "~30% global container volume",
+    keyGoods: "Containers, crude, refined fuels, grain",
+    pattern: /\b(suez canal|suez\s+(?:transit|traffic|revenue|ship|block))\b/i,
+  },
+  {
+    id: "panama",
+    name: "Panama Canal",
+    region: "Central America",
+    shareLabel: "~5% global maritime trade",
+    keyGoods: "US grains (corn/soy), LNG, containers",
+    pattern: /\b(panama canal|gatun|panama\s+(?:transit|draft|drought|shipping))\b/i,
+  },
+  {
+    id: "malacca",
+    name: "Strait of Malacca",
+    region: "SE Asia · Singapore",
+    shareLabel: "~25% global traded goods",
+    keyGoods: "Asia-bound oil, semiconductors, LNG",
+    pattern: /\b(malacca|south china sea|taiwan strait|singapore strait)\b/i,
+  },
+  {
+    id: "black-sea",
+    name: "Black Sea / Bosporus",
+    region: "Eastern Europe · Turkey",
+    shareLabel: "Key global wheat & corn corridor",
+    keyGoods: "Wheat, corn, sunflower oil, fertilizers",
+    pattern: /\b(black sea|bosporus|bosphorus|odessa|odesa|grain corridor|ukraine.*port|danube.*grain)\b/i,
+  },
 ] as const;
 
-const WORLD_BANK_GDP_URL =
-  "https://api.worldbank.org/v2/country/USA;CHN;DEU;JPN;IND;GBR;BRA;MEX;ARG/indicator/NY.GDP.MKTP.CD?format=json&mrv=1&per_page=20";
+const DISRUPTION_SIGNAL =
+  /\b(blockad|blocked|closed|closure|shut|suspend|halt|attack|strike|missile|drone|seiz|hijack|drought|restrict|divert|rerout|mined|sunk|fire|sanction|clash|warship)\b/i;
+
+export function assessTradeChokepoints(headlines: TerminalNewsItem[]): TradeChokepointStatus[] {
+  return CHOKEPOINT_DEFS.map((def) => {
+    const matched = headlines.filter((item) => def.pattern.test(item.title));
+    const hasDisruption = matched.some((item) => DISRUPTION_SIGNAL.test(item.title));
+    const status: TradeChokepointStatus["status"] =
+      matched.length === 0 ? "normal" : hasDisruption ? "disrupted" : "watch";
+    return {
+      id: def.id,
+      name: def.name,
+      region: def.region,
+      shareLabel: def.shareLabel,
+      keyGoods: def.keyGoods,
+      status,
+      headlineCount: matched.length,
+      latestHeadline: matched[0] ?? null,
+    };
+  });
+}
 
 export function estimateCirculatingBtc(blockHeight: number): number {
   const HALVING_INTERVAL = 210_000;
@@ -111,7 +247,12 @@ function sanitizeHttpsUrl(raw: string): string | null {
   }
 }
 
-export function parseRssHeadlines(xml: string, source: string, limit = 6): TerminalNewsItem[] {
+export function parseRssHeadlines(
+  xml: string,
+  source: string,
+  limit = 6,
+  topic?: TerminalNewsItem["topic"],
+): TerminalNewsItem[] {
   const items: TerminalNewsItem[] = [];
   const itemMatches = xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi);
   for (const match of itemMatches) {
@@ -129,7 +270,7 @@ export function parseRssHeadlines(xml: string, source: string, limit = 6): Termi
       const parsedDate = Date.parse(decodeXmlEntities(dateRaw));
       if (Number.isFinite(parsedDate)) publishedAt = new Date(parsedDate).toISOString();
     }
-    items.push({ title, url, source, publishedAt });
+    items.push({ title, url, source, publishedAt, ...(topic ? { topic } : {}) });
   }
   return items;
 }
@@ -150,7 +291,9 @@ export class TerminalService {
   private derivativesCache: CacheEntry<TerminalDerivativesData | null> | null = null;
   private sentimentCache: CacheEntry<TerminalSentimentData | null> | null = null;
   private marketsCache: CacheEntry<TerminalMarketQuote[]> | null = null;
-  private gdpCache: CacheEntry<TerminalGdpEntry[]> | null = null;
+  private countriesCache: CacheEntry<TerminalCountryMacro[]> | null = null;
+  private geopoliticsCache: CacheEntry<TerminalGeopoliticsData> | null = null;
+  private securityCache: CacheEntry<TerminalSecurityData> | null = null;
   private newsCache: CacheEntry<TerminalNewsItem[]> | null = null;
   private flowCache: CacheEntry<TerminalFlowSnapshot> | null = null;
 
@@ -165,12 +308,14 @@ export class TerminalService {
     const btcSnapshot = this.getBtcSnapshot();
     const btcPriceUsd = btcSnapshot ? Number(btcSnapshot.priceUsd) : null;
 
-    const [network, derivatives, sentiment, markets, gdp, news] = await Promise.all([
+    const [network, derivatives, sentiment, markets, countries, geopolitics, security, news] = await Promise.all([
       this.getNetwork(btcPriceUsd),
       this.getDerivatives(),
       this.getSentiment(),
       this.getMarkets(),
-      this.getGdp(),
+      this.getCountriesMacro(),
+      this.getGeopolitics(),
+      this.getSecurity(),
       this.getNews(),
     ]);
 
@@ -182,6 +327,16 @@ export class TerminalService {
         ? Number((btcPriceUsd / goldQuote.price).toFixed(2))
         : null;
 
+    const gdp: TerminalGdpEntry[] = countries
+      .filter((c) => c.gdpUsd != null && c.gdpYear != null)
+      .slice(0, 12)
+      .map((c) => ({
+        code: c.code,
+        country: c.country,
+        gdpUsd: c.gdpUsd!,
+        year: c.gdpYear!,
+      }));
+
     return {
       updatedAt: new Date(this.now()).toISOString(),
       btcMarketCapUsd,
@@ -191,6 +346,9 @@ export class TerminalService {
       sentiment,
       markets,
       gdp,
+      countries,
+      geopolitics,
+      security,
       news,
     };
   }
@@ -437,7 +595,7 @@ export class TerminalService {
         3 * 60_000,
         async () => {
           const quotes: TerminalMarketQuote[] = [];
-          const chunkSize = 5;
+          const chunkSize = 6;
           for (let i = 0; i < SYMBOL_SPECS.length; i += chunkSize) {
             const chunk = SYMBOL_SPECS.slice(i, i + chunkSize);
             const results = await Promise.all(
@@ -468,6 +626,7 @@ export class TerminalService {
                     displaySymbol: spec.displaySymbol,
                     name: spec.name,
                     category: spec.category,
+                    subCategory: spec.subCategory,
                     price,
                     changePercent,
                     currency: spec.currency,
@@ -489,34 +648,74 @@ export class TerminalService {
     }
   }
 
-  private async getGdp(): Promise<TerminalGdpEntry[]> {
+  private async getCountriesMacro(): Promise<TerminalCountryMacro[]> {
     try {
       return await this.cached(
-        () => this.gdpCache,
-        (next) => { this.gdpCache = next; },
+        () => this.countriesCache,
+        (next) => { this.countriesCache = next; },
         24 * 60 * 60_000,
         async () => {
-          const disk = await this.loadDiskCache<TerminalGdpEntry[]>("terminal-gdp.json", 7 * 24 * 60 * 60_000);
+          const disk = await this.loadDiskCache<TerminalCountryMacro[]>("terminal-world-macro.json", 7 * 24 * 60 * 60_000);
           try {
-            const payload = await this.fetchJson<[unknown, Array<{
-              countryiso3code: string;
-              country: { value: string };
-              value: number | null;
-              date: string;
-            }>]>(WORLD_BANK_GDP_URL, 8_000);
-            const rows = Array.isArray(payload?.[1]) ? payload[1] : [];
-            const entries = rows
-              .filter((r) => typeof r.value === "number" && Number.isFinite(r.value) && r.value > 0)
-              .map((r) => ({
-                code: r.countryiso3code,
-                country: r.country.value,
-                gdpUsd: Math.round(r.value!),
-                year: r.date,
-              }))
-              .sort((a, b) => b.gdpUsd - a.gdpUsd);
-            if (entries.length > 0) {
-              await this.saveDiskCache("terminal-gdp.json", entries);
-              return entries;
+            type WbCountryRow = { id: string; iso2Code: string; name: string; region?: { id: string; value: string } };
+            type WbIndicatorRow = { countryiso3code: string; value: number | null; date: string };
+
+            const [countriesPayload, gdpPayload, cpiPayload, growthPayload] = await Promise.all([
+              this.fetchJson<[unknown, WbCountryRow[]]>("https://api.worldbank.org/v2/country?format=json&per_page=350", 9_000),
+              this.fetchJson<[unknown, WbIndicatorRow[]]>("https://api.worldbank.org/v2/country/all/indicator/NY.GDP.MKTP.CD?format=json&mrv=1&per_page=350", 9_000),
+              this.fetchJson<[unknown, WbIndicatorRow[]]>("https://api.worldbank.org/v2/country/all/indicator/FP.CPI.TOTL.ZG?format=json&mrv=1&per_page=350", 9_000).catch(() => [null, []] as [null, WbIndicatorRow[]]),
+              this.fetchJson<[unknown, WbIndicatorRow[]]>("https://api.worldbank.org/v2/country/all/indicator/NY.GDP.MKTP.KD.ZG?format=json&mrv=1&per_page=350", 9_000).catch(() => [null, []] as [null, WbIndicatorRow[]]),
+            ]);
+
+            const sovereign = (Array.isArray(countriesPayload?.[1]) ? countriesPayload[1] : []).filter(
+              (c) => c.region && c.region.id !== "NA" && /^[A-Z]{3}$/.test(c.id),
+            );
+
+            const gdpMap = new Map<string, { value: number; year: string }>();
+            for (const row of Array.isArray(gdpPayload?.[1]) ? gdpPayload[1] : []) {
+              if (row.countryiso3code && typeof row.value === "number" && Number.isFinite(row.value) && row.value > 0) {
+                gdpMap.set(row.countryiso3code, { value: Math.round(row.value), year: row.date });
+              }
+            }
+
+            const cpiMap = new Map<string, { value: number; year: string }>();
+            for (const row of Array.isArray(cpiPayload?.[1]) ? cpiPayload[1] : []) {
+              if (row.countryiso3code && typeof row.value === "number" && Number.isFinite(row.value)) {
+                cpiMap.set(row.countryiso3code, { value: Number(row.value.toFixed(2)), year: row.date });
+              }
+            }
+
+            const growthMap = new Map<string, { value: number; year: string }>();
+            for (const row of Array.isArray(growthPayload?.[1]) ? growthPayload[1] : []) {
+              if (row.countryiso3code && typeof row.value === "number" && Number.isFinite(row.value)) {
+                growthMap.set(row.countryiso3code, { value: Number(row.value.toFixed(2)), year: row.date });
+              }
+            }
+
+            const merged: TerminalCountryMacro[] = sovereign
+              .map((c) => {
+                const gdp = gdpMap.get(c.id);
+                const cpi = cpiMap.get(c.id);
+                const growth = growthMap.get(c.id);
+                return {
+                  code: c.id,
+                  iso2: c.iso2Code,
+                  country: c.name,
+                  region: c.region?.value ?? "Global",
+                  gdpUsd: gdp?.value ?? null,
+                  gdpYear: gdp?.year ?? null,
+                  inflationPercent: cpi?.value ?? null,
+                  inflationYear: cpi?.year ?? null,
+                  gdpGrowthPercent: growth?.value ?? null,
+                  growthYear: growth?.year ?? null,
+                };
+              })
+              .filter((c) => c.gdpUsd != null || c.inflationPercent != null || c.gdpGrowthPercent != null)
+              .sort((a, b) => (b.gdpUsd ?? 0) - (a.gdpUsd ?? 0));
+
+            if (merged.length > 0) {
+              await this.saveDiskCache("terminal-world-macro.json", merged);
+              return merged;
             }
           } catch {
             if (disk) return disk;
@@ -525,7 +724,158 @@ export class TerminalService {
         },
       );
     } catch {
-      return this.gdpCache?.value ?? [];
+      return this.countriesCache?.value ?? [];
+    }
+  }
+
+  private async getGeopolitics(): Promise<TerminalGeopoliticsData> {
+    try {
+      return await this.cached(
+        () => this.geopoliticsCache,
+        (next) => { this.geopoliticsCache = next; },
+        5 * 60_000,
+        async () => {
+          const lists = await Promise.all(
+            GEOPOLITICS_RSS_FEEDS.map(async (feed) => {
+              try {
+                const res = await this.fetcher(feed.url, {
+                  headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "priceb.tc/1.0" },
+                  signal: AbortSignal.timeout(5_000),
+                });
+                if (!res.ok) return [];
+                const xml = await res.text();
+                return parseRssHeadlines(xml, feed.source, 12, feed.topic);
+              } catch {
+                return [];
+              }
+            }),
+          );
+          const headlines = lists
+            .flat()
+            .sort((a, b) => (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0));
+
+          return {
+            chokepoints: assessTradeChokepoints(headlines),
+            headlines: headlines.slice(0, 18),
+            updatedAt: new Date(this.now()).toISOString(),
+          };
+        },
+      );
+    } catch {
+      return (
+        this.geopoliticsCache?.value ?? {
+          chokepoints: assessTradeChokepoints([]),
+          headlines: [],
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
+    }
+  }
+
+  private async getSecurity(): Promise<TerminalSecurityData> {
+    try {
+      return await this.cached(
+        () => this.securityCache,
+        (next) => { this.securityCache = next; },
+        5 * 60_000,
+        async () => {
+          const [kevAlerts, rssLists] = await Promise.all([
+            this.fetchJson<{
+              vulnerabilities?: Array<{
+                cveID?: string;
+                vendorProject?: string;
+                product?: string;
+                vulnerabilityName?: string;
+                dateAdded?: string;
+              }>;
+            }>("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", 6_000)
+              .then((payload) => {
+                const list = Array.isArray(payload.vulnerabilities) ? payload.vulnerabilities : [];
+                return list
+                  .filter((v) => v.cveID && v.vulnerabilityName)
+                  .sort((a, b) => (b.dateAdded ?? "").localeCompare(a.dateAdded ?? ""))
+                  .slice(0, 6)
+                  .map((v): TerminalSecurityAlert => {
+                    const cveId = String(v.cveID).toUpperCase();
+                    const label = [v.vendorProject, v.product].filter(Boolean).join(" ");
+                    const title = `${cveId} — ${label ? `${label}: ` : ""}${v.vulnerabilityName}`;
+                    const publishedAt = v.dateAdded && Number.isFinite(Date.parse(v.dateAdded))
+                      ? new Date(Date.parse(v.dateAdded)).toISOString()
+                      : null;
+                    return {
+                      id: `cisa-${cveId}`,
+                      title,
+                      url: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`,
+                      source: "CISA KEV",
+                      category: AI_THREAT_PATTERN.test(title) ? "ai-threat" : "zero-day",
+                      severity: "critical",
+                      cveId,
+                      publishedAt,
+                    };
+                  });
+              })
+              .catch(() => [] as TerminalSecurityAlert[]),
+            Promise.all(
+              SECURITY_RSS_FEEDS.map(async (feed) => {
+                try {
+                  const res = await this.fetcher(feed.url, {
+                    headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "priceb.tc/1.0" },
+                    signal: AbortSignal.timeout(5_000),
+                  });
+                  if (!res.ok) return [] as TerminalSecurityAlert[];
+                  const xml = await res.text();
+                  return parseRssHeadlines(xml, feed.source, 8).map((item, idx): TerminalSecurityAlert => {
+                    const meta = classifySecurityItem(item.title, item.source);
+                    return {
+                      id: `${feed.source.toLowerCase().replace(/\s+/g, "-")}-${idx}-${item.url.slice(-16)}`,
+                      title: item.title,
+                      url: item.url,
+                      source: item.source,
+                      category: meta.category,
+                      severity: meta.severity,
+                      ...(meta.cveId ? { cveId: meta.cveId } : {}),
+                      publishedAt: item.publishedAt,
+                    };
+                  });
+                } catch {
+                  return [] as TerminalSecurityAlert[];
+                }
+              }),
+            ),
+          ]);
+
+          const combined = [...kevAlerts, ...rssLists.flat()];
+          const seen = new Set<string>();
+          const deduped = combined.filter((item) => {
+            const key = item.url.toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+
+          deduped.sort((a, b) => (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0));
+          const alerts = deduped.slice(0, 24);
+
+          return {
+            alerts,
+            counts: {
+              critical: alerts.filter((a) => a.severity === "critical").length,
+              aiThreat: alerts.filter((a) => a.category === "ai-threat").length,
+              cryptoHack: alerts.filter((a) => a.category === "crypto-hack").length,
+              zeroDay: alerts.filter((a) => a.category === "zero-day").length,
+            },
+            updatedAt: new Date(this.now()).toISOString(),
+          };
+        },
+      );
+    } catch {
+      return (
+        this.securityCache?.value ?? {
+          alerts: [],
+          counts: { critical: 0, aiThreat: 0, cryptoHack: 0, zeroDay: 0 },
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
     }
   }
 
@@ -537,7 +887,7 @@ export class TerminalService {
         5 * 60_000,
         async () => {
           const all = await Promise.all(
-            RSS_FEEDS.map(async (feed) => {
+            MARKET_RSS_FEEDS.map(async (feed) => {
               try {
                 const res = await this.fetcher(feed.url, {
                   headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "priceb.tc/1.0" },
@@ -545,7 +895,7 @@ export class TerminalService {
                 });
                 if (!res.ok) return [];
                 const xml = await res.text();
-                return parseRssHeadlines(xml, feed.source, 6);
+                return parseRssHeadlines(xml, feed.source, 6, feed.topic);
               } catch {
                 return [];
               }
