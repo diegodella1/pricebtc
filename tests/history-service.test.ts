@@ -28,8 +28,8 @@ describe("HistoryService", () => {
     const result = await service.getHistory("1h", (price) => String(Number(price) * 2));
 
     expect(result.points).toEqual([
-      { timestamp: "2023-11-14T22:13:20.000Z", price: "180", volume: "2" },
-      { timestamp: "2023-11-14T22:14:20.000Z", price: "200", volume: "1" },
+      { timestamp: "2023-11-14T22:13:20.000Z", open: "170", high: "200", low: "160", price: "180", volume: "2" },
+      { timestamp: "2023-11-14T22:14:20.000Z", open: "190", high: "220", low: "180", price: "200", volume: "1" },
     ]);
     expect(fetcher).toHaveBeenCalledOnce();
   });

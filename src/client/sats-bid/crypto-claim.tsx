@@ -61,6 +61,7 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [addressCopied, setAddressCopied] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const pollInterval = useRef<number | null>(null);
 
@@ -244,7 +245,10 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
 
   const copyAddress = () => {
     if (selectedAsset) {
-      void navigator.clipboard.writeText(selectedAsset.address);
+      void navigator.clipboard.writeText(selectedAsset.address).then(() => {
+        setAddressCopied(true);
+        window.setTimeout(() => setAddressCopied(false), 1800);
+      }).catch(() => undefined);
     }
   };
 
@@ -372,16 +376,16 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
       .join(" · ");
     return [
       { strong: labels, muted: networks },
-      { strong: "Min $10", muted: "Soft-OPEN deposit FINAL" },
+      { strong: "From $10", muted: "Final on-chain deposit" },
       { strong: "Cumulative USD", muted: "Every payment adds" },
-      { strong: "Outbid anytime", muted: "Rank is not locked" },
-      { strong: "After confirm", muted: "Profile → appear live" },
+      { strong: "Outbid anytime", muted: "Rank updates live" },
+      { strong: "After confirm", muted: "Add profile & go live" },
     ];
   };
 
   const getWatchWindowLabel = (assetType: string): string => {
-    if (assetType === "BTC") return "~30m";
-    return "~1m";
+    if (assetType === "BTC") return "~30 min";
+    return "~1 min";
   };
 
   const getWatchWindowBadge = (assetType: string): string => {
@@ -419,21 +423,66 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
       {step === "asset" && (
         <div className="crypto-asset-selection">
           <h2>Choose payment asset</h2>
-          <p className="crypto-asset-helper">Minimums and confirmations shown after you pick.</p>
+          <p className="crypto-asset-helper">Pick a network below to generate your deposit address and QR code.</p>
           <div className="crypto-asset-grid">
             {config.assets.map((asset) => (
               <button
                 key={asset.type}
+                type="button"
                 className="crypto-asset-card"
                 onClick={() => void handleAssetSelect(asset)}
               >
                 <div className="crypto-asset-label">{asset.label}</div>
                 <div className="crypto-asset-network">{asset.network}</div>
                 <div className="crypto-asset-min">Min: ${asset.minUsd.toFixed(2)} USD</div>
-                <div className="crypto-asset-eta">API watch {getWatchWindowLabel(asset.type)}</div>
+                <div className="crypto-asset-eta">Est. confirm {getWatchWindowLabel(asset.type)}</div>
               </button>
             ))}
           </div>
+
+          <section className="crypto-live-preview-box" aria-label="Preview your homepage placement">
+            <div className="crypto-live-preview-box__head">
+              <h3>Preview your Spot #01 card</h3>
+              <span>See how your brand appears beside the live BTC price</span>
+            </div>
+            <div className="crypto-live-preview-box__grid">
+              <div className="crypto-live-preview-box__inputs">
+                <label>
+                  Brand name
+                  <input
+                    type="text"
+                    placeholder="e.g. Satoshi Wallet"
+                    value={profile.name}
+                    onChange={(e) => setProfile({ ...profile, name: [...e.target.value.normalize("NFC")].slice(0, 40).join("") })}
+                  />
+                </label>
+                <label>
+                  One-line tagline
+                  <input
+                    type="text"
+                    placeholder="Self-custody Lightning & on-chain wallet"
+                    value={profile.description}
+                    onChange={(e) => setProfile({ ...profile, description: [...e.target.value.normalize("NFC")].slice(0, 100).join("") })}
+                  />
+                </label>
+              </div>
+              <div className="crypto-slot-preview-card" aria-live="polite">
+                <header>
+                  <span>TOP 21 SPONSOR SPACE</span>
+                  <span>01 / 21</span>
+                </header>
+                <div className="crypto-slot-preview-card__body">
+                  <span className="crypto-slot-preview-card__monogram" aria-hidden="true">
+                    {(profile.name.trim() || "YB").slice(0, 2).toUpperCase()}
+                  </span>
+                  <div>
+                    <strong>{profile.name.trim() || "Your Brand"} ↗</strong>
+                    <p>{profile.description.trim() || "Your tagline sits right beside the live BTC/USD price and chart."}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       )}
 
@@ -447,10 +496,9 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
           
           <div className="crypto-meta-badges">
             <span className="crypto-badge">Status · Waiting for send</span>
-            <span className="crypto-badge crypto-badge--wait">API watch window · {getWatchWindowBadge(selectedAsset.type)}</span>
+            <span className="crypto-badge crypto-badge--wait">Est. confirmation · {getWatchWindowBadge(selectedAsset.type)}</span>
             <span className="crypto-badge">Network · {selectedAsset.network}</span>
-            <span className="crypto-badge">Min · $10</span>
-            <span className="crypto-badge" style={{ display: "none" }}>Confirmations · —</span>
+            <span className="crypto-badge">Min · ${selectedAsset.minUsd}</span>
           </div>
 
           <div className="crypto-payment-info">
@@ -478,7 +526,7 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
               <div className="crypto-address-container">
                 <code className="crypto-address">{selectedAsset.address}</code>
                 <button type="button" className="crypto-copy-button" onClick={copyAddress}>
-                  Copy
+                  {addressCopied ? "Copied ✓" : "Copy"}
                 </button>
               </div>
             </div>
@@ -493,11 +541,10 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
 
           <div className="crypto-watch-section">
             <div className="crypto-tab-hint">
-              <strong>Keep this tab open</strong> after you send. Click <strong>I've sent the payment</strong> so we poll the deposit address.{" "}
-              {selectedAsset.type === "BTC" 
-                ? "BTC typical API watch window ~30 min. " 
-                : "This rail typical API watch window ~1 min. "}
-              Windows come from the product API field — not guarantees.
+              <strong>Keep this tab open</strong> after you send, then click <strong>I've sent the payment</strong> so we detect your deposit automatically.{" "}
+              {selectedAsset.type === "BTC"
+                ? "Bitcoin on-chain confirmations typically take ~30 minutes depending on network fees."
+                : "Confirmations on this network typically complete in ~1 minute."}
             </div>
 
             <p className="crypto-watch-info">
@@ -576,9 +623,9 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
               {paymentStatus.validation_status === "rejected" && "Rejected"}
               {paymentStatus.validation_status === "failed" && "Failed"}
             </span>
-            <span className="crypto-badge crypto-badge--wait">API watch window · {getWatchWindowBadge(selectedAsset.type)}</span>
+            <span className="crypto-badge crypto-badge--wait">Est. confirmation · {getWatchWindowBadge(selectedAsset.type)}</span>
             <span className="crypto-badge">Network · {selectedAsset.network}</span>
-            <span className="crypto-badge">Min · $10</span>
+            <span className="crypto-badge">Min · ${selectedAsset.minUsd}</span>
             {(paymentStatus.confirmations > 0 || paymentStatus.required_confirmations > 0) && (
               <span className="crypto-badge">
                 Confirmations · {paymentStatus.confirmations > 0 ? `${paymentStatus.confirmations}` : "—"}
@@ -593,8 +640,8 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
                 Watching this address for confirmations…
                 <small>
                   {selectedAsset.type === "BTC" 
-                    ? "BTC typical API watch ~30 minutes. Badge updates when the watcher sees a deposit. Profile unlocks after first confirmed payment."
-                    : `${selectedAsset.label} typical API watch ~1 minute. Badge updates when the watcher sees a deposit. Profile unlocks after first confirmed payment.`}
+                    ? "Bitcoin confirmations typically take ~30 minutes. This status updates automatically once detected, and your profile goes live after confirmation."
+                    : `${selectedAsset.label} confirmations typically take ~1 minute. This status updates automatically once detected, and your profile goes live after confirmation.`}
                 </small>
               </p>
             </div>
@@ -606,7 +653,7 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
               <div className="crypto-address-container">
                 <code className="crypto-address">{selectedAsset.address}</code>
                 <button type="button" className="crypto-copy-button" onClick={copyAddress}>
-                  Copy
+                  {addressCopied ? "Copied ✓" : "Copy"}
                 </button>
               </div>
             </div>

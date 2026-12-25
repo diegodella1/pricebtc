@@ -1,3 +1,4 @@
+import { fetchZones, type ZoneSnapshot } from "../shared/liquidations.js";
 import { readFile } from "node:fs/promises";
 import seoPages from "../shared/seo-pages.json";
 import { renderPriceSnapshot, renderPriceMarkdown, injectOgMeta } from "./seo.js";
@@ -15,7 +16,7 @@ import Fastify, {
 } from "fastify";
 import { z } from "zod";
 
-import type { CurrencyInfo, FeedState, HistoryPayload, MarketSnapshot, PriceObservation } from "../shared/contracts.js";
+import type { CurrencyInfo, FeedState, HistoryPayload, HistoryPoint, MarketSnapshot, PriceObservation } from "../shared/contracts.js";
 import { HISTORY_RANGES, type HistoryRange } from "../shared/widget-config.js";
 import type { FxService } from "./services/fx-service.js";
 import { createPricePayload } from "./services/pricing.js";
@@ -215,6 +216,23 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     return reply.code(observation ? 200 : 503).type("text/markdown; charset=utf-8").send(renderPriceMarkdown(observation));
   });
 
+  const futures = new Map<HistoryRange, { expires: number; data: Promise<ZoneSnapshot> }>();
+  app.get("/api/liquidation-zones", async (request, reply) => {
+    const parsed = RANGE_SCHEMA.safeParse((request.query as { range?: string }).range);
+    if (!parsed.success) return reply.code(400).send({ message: "Invalid range" });
+    const range = parsed.data;
+    let cached = futures.get(range);
+    if (!cached || cached.expires <= Date.now()) {
+      cached = { expires: Date.now() + 30_000, data: fetchZones(range, AbortSignal.timeout(8000)) };
+      futures.set(range, cached);
+    }
+    try {
+      return await cached.data;
+    } catch {
+      return reply.code(503).send({ message: "Futures data unavailable" });
+    }
+  });
+
   app.get("/api/history", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const query = request.query as Record<string, unknown>;
@@ -325,7 +343,14 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     }
 
     const observation = readObservation(options, currency);
-    const imageBuffer = await generateOgImage({ price: observation, currency });
+    let historyPoints: HistoryPoint[] = [];
+    try {
+      const hist = await options.history.getHistory("24h", (p) => options.fx.convertUsd(p, currency));
+      historyPoints = hist.points;
+    } catch {
+      /* Sparkline is optional if history upstream is temporarily unavailable. */
+    }
+    const imageBuffer = await generateOgImage({ price: observation, currency, history: historyPoints });
     
     reply.header("Content-Type", "image/png");
     reply.header("Cache-Control", "public, max-age=60, must-revalidate");

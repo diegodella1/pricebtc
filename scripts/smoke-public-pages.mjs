@@ -27,13 +27,13 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
     await expect(rail.locator('.logo-rail__cell')).toHaveCount(5);
     const emptyHero = page.locator('#bid-top-slot .sponsor-empty-cta');
     if (await emptyHero.count()) {
-      await expect(emptyHero).toContainText('Pay BTC · USDT · USDC');
+      await expect(emptyHero).toContainText('BTC, USDT, or USDC');
       await expect(emptyHero).toContainText('Be #01');
       await expect(emptyHero).toContainText('Claim Be #01');
       await expect(emptyHero.getByRole('link')).toHaveAttribute('href', /^\/sponsors#(claim|waitlist)$/);
       await expect(strip).toContainText('Spot #02 · Open');
-      await expect(strip).toContainText('Be #02 · beside the chart · from $10');
-      await expect(strip).toContainText('Pay BTC · USDT · USDC');
+      await expect(strip).toContainText('Beside the live chart');
+      await expect(strip).toContainText('Top 21');
       await expect(strip.getByRole('link', { name: 'Claim #02 →' })).toHaveAttribute('href', '/sponsors#claim');
     }
     const desktopMinWidth = 851;
@@ -151,7 +151,8 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
       if (path === "/studio") {
         await expect(page.getByRole('complementary', { name: /Configure widget/i })).toBeVisible();
         await expect(page.getByRole('button', { name: /Copy OBS URL|Copy embed URL/i })).toBeVisible();
-        await expect(page.getByText(/Primary export always visible in rail/i)).toBeVisible();
+        await expect(page.getByText(/Customize appearance/i)).toBeVisible();
+        await expect(page.getByText(/Free forever · Updates live via SSE/i)).toBeVisible();
         await expect(page.locator('.preview-well')).toBeVisible();
       }
       console.log(`Browser OK: ${path} — ${await title.textContent()}`);

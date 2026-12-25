@@ -52,3 +52,38 @@ test("recorded volume refreshes without clearing the chart", async ({ page }) =>
   await expect(page.getByLabel("Volume legend")).toContainText("Recorded buys: 2 BTC");
   await expect(page.locator(".hero__chart .price-chart__line")).toBeVisible();
 });
+
+test("USD opens with liquidation zones enabled and expansion keeps the selected range", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.route("**/api/history?**", route => route.fulfill({ json: {
+    currency: "USD", range: "24h", points: [
+      { timestamp: "2026-09-21T10:00:00Z", price: "45000", volume: "1" },
+      { timestamp: "2026-09-21T10:05:00Z", price: "45020", volume: "3" },
+    ],
+  } }));
+  await page.route("**/api/liquidation-zones?**", route => route.fulfill({ json: {
+    latest: Date.now(), active: [
+      { side: "short", price: 999999, weight: 1, time: 1 },
+      { side: "long", price: 1, weight: 2, time: 1 },
+    ],
+  } }));
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "Longs / Shorts" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".zone-dot.liq-short")).toBeVisible();
+  await expect(page.locator(".zone-dot.liq-long")).toBeVisible();
+  const dot = (await page.locator(".zone-dot.liq-long").boundingBox())!;
+  await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await expect(page.locator(".chart-readout")).toContainText("Longs ≈");
+  const chart = page.locator(".hero__chart");
+  const original = (await chart.boundingBox())!;
+  await page.getByRole("button", { name: "Expand chart" }).click();
+  expect((await chart.boundingBox())!.width).toBeGreaterThan(original.width + 200);
+  await expect(page.getByRole("button", { name: "24H", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(page.locator(".zone-dot.liq-short")).toHaveCount(0);
+  await page.getByRole("button", { name: "Restore chart width" }).click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(page.locator(".zone-dot.liq-long")).toBeVisible();
+});

@@ -57,6 +57,9 @@ export interface PriceObservation extends PricePayload {
 export interface HistoryPoint {
   timestamp: string;
   price: string;
+  open?: string;
+  high?: string;
+  low?: string;
   volume?: string;
   buyVolume?: string | null;
   sellVolume?: string | null;

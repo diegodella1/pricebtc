@@ -1,13 +1,16 @@
 import { widgetExport, getWidgetDimensions, writeClipboard } from "../lib/widget-export.js";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
-import type { WidgetConfig, WidgetMode } from "../../shared/widget-config.js";
+import type { WidgetConfig, WidgetFont, WidgetMode, WidgetTheme } from "../../shared/widget-config.js";
 import {
   DEFAULT_EMBED_CONFIG,
   DEFAULT_OVERLAY_CONFIG,
+  HISTORY_RANGES,
   parseWidgetConfig,
+  WIDGET_FONTS,
   WIDGET_LAYOUT_META,
   WIDGET_LAYOUTS,
+  WIDGET_THEMES,
 } from "../../shared/widget-config.js";
 import { Brand } from "../components/brand.js";
 import { CurrencySelect } from "../components/currency-select.js";
@@ -287,6 +290,133 @@ export function StudioPage() {
                 </label>
               </div>
 
+              <details className="rail-advanced">
+                <summary>Customize appearance</summary>
+                <div className="rail-advanced__body">
+                  <div className="rail-field">
+                    <span className="rail-label">Theme</span>
+                    <div className="rail-pills" role="group" aria-label="Widget theme">
+                      {WIDGET_THEMES.map((theme: WidgetTheme) => (
+                        <button
+                          key={theme}
+                          type="button"
+                          aria-pressed={config.theme === theme}
+                          onClick={() => updateConfig("theme", theme)}
+                        >
+                          {theme}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {config.theme === "custom" && (
+                    <div className="rail-color-row">
+                      <label className="rail-color-field">
+                        <span>Accent</span>
+                        <input
+                          type="color"
+                          value={`#${config.accent}`}
+                          onChange={(e) => updateConfig("accent", e.target.value.replace("#", "").toUpperCase())}
+                        />
+                      </label>
+                      <label className="rail-color-field">
+                        <span>Text</span>
+                        <input
+                          type="color"
+                          value={`#${config.text}`}
+                          onChange={(e) => updateConfig("text", e.target.value.replace("#", "").toUpperCase())}
+                        />
+                      </label>
+                      <label className="rail-color-field">
+                        <span>Surface</span>
+                        <input
+                          type="color"
+                          value={`#${config.surface}`}
+                          onChange={(e) => updateConfig("surface", e.target.value.replace("#", "").toUpperCase())}
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="rail-field">
+                    <span className="rail-label">Typography</span>
+                    <div className="rail-pills" role="group" aria-label="Widget font">
+                      {WIDGET_FONTS.map((font: WidgetFont) => (
+                        <button
+                          key={font}
+                          type="button"
+                          aria-pressed={config.font === font}
+                          onClick={() => updateConfig("font", font)}
+                        >
+                          {font}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {chartSupported && (
+                    <div className="rail-field">
+                      <span className="rail-label">History range</span>
+                      <div className="rail-pills" role="group" aria-label="Chart range">
+                        {HISTORY_RANGES.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            aria-pressed={config.range === r}
+                            onClick={() => updateConfig("range", r)}
+                          >
+                            {r.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="rail-field">
+                    <span className="rail-label">Scale · {config.scale}%</span>
+                    <input
+                      type="range"
+                      min={75}
+                      max={200}
+                      step={5}
+                      value={config.scale}
+                      onChange={(e) => updateConfig("scale", Number(e.target.value))}
+                    />
+                  </label>
+
+                  <div className="rail-toggles">
+                    <label className="rail-toggle">
+                      <input
+                        type="checkbox"
+                        checked={config.showChange}
+                        onChange={(e) => updateConfig("showChange", e.target.checked)}
+                      />
+                      <span>Show 24h change</span>
+                    </label>
+                    {chartSupported && (
+                      <label className="rail-toggle">
+                        <input
+                          type="checkbox"
+                          checked={config.showChart}
+                          onChange={(e) => updateConfig("showChart", e.target.checked)}
+                        />
+                        <span>Show chart</span>
+                      </label>
+                    )}
+                    {chartSupported && config.showChart && config.currency === "USD" && (
+                      <label className="rail-toggle">
+                        <input
+                          type="checkbox"
+                          checked={config.showVolume}
+                          onChange={(e) => updateConfig("showVolume", e.target.checked)}
+                        />
+                        <span>Show volume</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              </details>
+
               <div className="export-dock">
                 <h2 className="rail-title">Export</h2>
                 <div className="export-meta">
@@ -294,10 +424,15 @@ export function StudioPage() {
                   <span>{mode === "overlay" ? "Browser Source" : "Embed"}</span>
                 </div>
                 <div className="export-url">{rendererUrl}</div>
-                <button type="button" className="btn-copy" onClick={() => void copy(rendererUrl, mode === "overlay" ? "obs-url" : "iframe")}>
-                  {copied === "iframe" || copied === "obs-url" ? "COPIED ✓" : mode === "overlay" ? "Copy OBS URL" : "Copy embed URL"}
+                <button type="button" className="btn-copy" onClick={() => void copy(rendererUrl, mode === "overlay" ? "obs-url" : "direct-url")}>
+                  {copied === "direct-url" || copied === "obs-url" ? "COPIED ✓" : mode === "overlay" ? "Copy OBS URL" : "Copy embed URL"}
                 </button>
-                <p className="export-hint">Primary export always visible in rail — never clipped under the fold.</p>
+                {mode === "embed" && (
+                  <button type="button" className="btn-copy-secondary" onClick={() => void copy(iframeCode, "iframe")}>
+                    {copied === "iframe" ? "IFRAME COPIED ✓" : "Copy iframe HTML"}
+                  </button>
+                )}
+                <p className="export-hint">Free forever · Updates live via SSE · No account</p>
               </div>
             </aside>
           </div>

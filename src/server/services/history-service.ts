@@ -55,7 +55,11 @@ export class HistoryService {
     return {
       range,
       points: usdHistory.points.map((point) => ({
-        ...point, price: convertPrice(point.price),
+        ...point,
+        price: convertPrice(point.price),
+        ...(point.open != null ? { open: convertPrice(point.open) } : {}),
+        ...(point.high != null ? { high: convertPrice(point.high) } : {}),
+        ...(point.low != null ? { low: convertPrice(point.low) } : {}),
         ...(volumes ? volumes.get(point.timestamp) ?? { buyVolume: null, sellVolume: null } : {}),
       })),
       cachedAt: new Date(usdHistory.fetchedAt).toISOString(),
@@ -99,6 +103,9 @@ export class HistoryService {
     const points = parsed.data
       .map((candle) => ({
         timestamp: new Date(candle[0] * 1_000).toISOString(),
+        low: String(candle[1]),
+        high: String(candle[2]),
+        open: String(candle[3]),
         price: String(candle[4]),
         volume: String(candle[5]),
       }))

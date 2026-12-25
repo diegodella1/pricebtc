@@ -245,7 +245,13 @@ export async function getStaticHistory(
       ) {
         return [];
       }
-      return [{ timestamp: new Date(candidate[0] * 1_000).toISOString(), price: convertUsd(String(candidate[4]), fx.rate) }];
+      return [{
+        timestamp: new Date(candidate[0] * 1_000).toISOString(),
+        low: typeof candidate[1] === "number" && Number.isFinite(candidate[1]) ? convertUsd(String(candidate[1]), fx.rate) : undefined,
+        high: typeof candidate[2] === "number" && Number.isFinite(candidate[2]) ? convertUsd(String(candidate[2]), fx.rate) : undefined,
+        open: typeof candidate[3] === "number" && Number.isFinite(candidate[3]) ? convertUsd(String(candidate[3]), fx.rate) : undefined,
+        price: convertUsd(String(candidate[4]), fx.rate),
+      }];
     })
     .sort((left, right) => left.timestamp.localeCompare(right.timestamp));
 

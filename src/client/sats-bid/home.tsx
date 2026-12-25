@@ -19,6 +19,7 @@ interface BidInventory {
   leader: CryptoLeader | null;
   rank2: CryptoLeader | null;
   railSponsors: (CryptoLeader | null)[];
+  claimedCount: number;
   cryptoEnabled: boolean;
   loading: boolean;
 }
@@ -27,6 +28,7 @@ const emptyInventory: BidInventory = {
   leader: null,
   rank2: null,
   railSponsors: [null, null, null, null, null],
+  claimedCount: 0,
   cryptoEnabled: false,
   loading: true,
 };
@@ -55,6 +57,7 @@ export function BidInventoryProvider({ children }: { children: ReactNode }) {
             participants[5] ?? null,
             participants[6] ?? null,
           ],
+          claimedCount: participants.length,
           loading: false,
         });
       } catch {
@@ -72,14 +75,14 @@ function useBidInventory(): BidInventory {
   return useContext(BidInventoryContext);
 }
 
-export function BidTopSlot() {
+export function BidTopSlot({ visitors }: { visitors?: number | null }) {
   const { leader } = useBidInventory();
-  return leader ? <TopSpot leader={leader} /> : <EmptySponsorCTA />;
+  return leader ? <TopSpot leader={leader} /> : <EmptySponsorCTA visitors={visitors} />;
 }
 
 export function BidStripSlot() {
-  const { rank2, cryptoEnabled } = useBidInventory();
-  return <SponsorStrip sponsor={rank2} cryptoEnabled={cryptoEnabled} />;
+  const { rank2, cryptoEnabled, claimedCount } = useBidInventory();
+  return <SponsorStrip sponsor={rank2} cryptoEnabled={cryptoEnabled} claimedCount={claimedCount} />;
 }
 
 export function BidRailSlot() {

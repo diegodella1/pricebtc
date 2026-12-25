@@ -178,25 +178,47 @@ export function TopSpot({
             <span>↗</span>
           </a>
           <p className="bid-top-desc">{leader.description}</p>
-          {leader.normalized_domain && (
-            <span className="bid-top-domain">{leader.normalized_domain}</span>
-          )}
+          <footer className="bid-top-footer">
+            {leader.normalized_domain && (
+              <span className="bid-top-domain">{leader.normalized_domain}</span>
+            )}
+            <a className="bid-top-outbid" href="/sponsors#claim">
+              Outbid #01 →
+            </a>
+          </footer>
         </>
       ) : null}
     </article>
   );
 }
 
-export function EmptySponsorCTA() {
+export function EmptySponsorCTA({ visitors }: { visitors?: number | null }) {
   return (
     <article className="bid-top sponsor-empty-cta">
-      <div>
+      <div className="sponsor-empty-cta__body">
         <header>
-          <span>PRIME #01 · EMPTY BOARD</span>
+          <span>PRIME #01 · AVAILABLE</span>
+          <span>01 / 21</span>
         </header>
+        <div className="sponsor-mock-preview" aria-hidden="true">
+          <span className="sponsor-mock-preview__mark">★</span>
+          <div className="sponsor-mock-preview__copy">
+            <strong>Your brand here</strong>
+            <small>yourproject.com · Featured #01</small>
+          </div>
+        </div>
         <h2 className="bid-unclaimed">Be #01 · from $10</h2>
-        <p>Pay BTC · USDT · USDC. Cumulative USD ranks the Top 21. Your logo sits <em>beside this same live price surface</em> — hero, strip, and rail.</p>
-        <p style={{ fontSize: "13px", marginTop: "8px" }}>Same signal streamers and sites pull via the <strong>free</strong> BTC overlay & embed — your spot is visible to that audience too.</p>
+        <p>
+          Pin your logo, link, and tagline <em>beside the live Bitcoin price</em> above the fold. Ranked by cumulative USD in BTC, USDT, or USDC.
+        </p>
+        <div className="sponsor-proof-pills">
+          {visitors && Number.isFinite(visitors) ? (
+            <span>{visitors.toLocaleString("en-US")} visitors / 30d</span>
+          ) : (
+            <span>Above-the-fold placement</span>
+          )}
+          <span>No daily resets</span>
+        </div>
       </div>
       <a href="/sponsors#claim" className="btn-fill-claim">Claim Be #01 →</a>
     </article>
@@ -205,27 +227,29 @@ export function EmptySponsorCTA() {
 
 export function SponsorStrip({
   sponsor,
+  claimedCount = 0,
 }: {
   sponsor: Entry | null;
   cryptoEnabled?: boolean;
   comingSoon?: boolean;
+  claimedCount?: number;
 }) {
   if (!sponsor) {
     return (
       <article className="slot-02-card sponsor-strip sponsor-strip--empty" aria-label="Sponsor spot 2">
         <div className="slot-02-card__body">
-          <header>
+          <header className="slot-02-card__head">
             <span className="slot-02-card__rank">Spot #02 · Open</span>
+            <span className="slot-02-card__occupancy">{claimedCount}/21 claimed</span>
           </header>
-          <h2 className="slot-02-card__title">Be #02 · beside the chart · from $10</h2>
+          <h2 className="slot-02-card__title">Beside the live chart</h2>
           <p className="slot-02-card__desc">
-            Pay BTC · USDT · USDC. Cumulative USD ranks the Top 21. Your logo sits{" "}
-            <em>beside this live chart</em> in the home rail.
+            Secondary home rail placement directly below #01. Same Top 21 cumulative ranking — hold your spot until outbid.
           </p>
-          <p className="slot-02-card__desc slot-02-card__desc--sideline">
-            Same signal streamers and sites pull via the <strong>free</strong> BTC overlay &amp; embed — your spot
-            reaches that audience too.
-          </p>
+          <ul className="slot-02-card__perks">
+            <li>Direct dofollow-safe sponsored link</li>
+            <li>Instant rank update on confirmation</li>
+          </ul>
         </div>
         <a href="/sponsors#claim" className="btn-outline-claim">Claim #02 →</a>
       </article>
