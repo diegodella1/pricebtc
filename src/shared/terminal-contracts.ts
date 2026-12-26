@@ -3,7 +3,7 @@ export interface TerminalMarketQuote {
   displaySymbol: string;
   name: string;
   category: "index" | "commodity" | "stock" | "rate";
-  subCategory?: "metal" | "energy" | "agriculture";
+  subCategory?: "metal" | "energy" | "agriculture" | "etf";
   price: number;
   changePercent: number | null;
   currency: string;
@@ -130,6 +130,44 @@ export interface TerminalSecurityData {
   updatedAt: string;
 }
 
+export type PredictionCategory = "crypto" | "macro" | "geopolitics" | "other";
+
+export interface PredictionMarketItem {
+  id: string;
+  question: string;
+  url: string;
+  yesPercent: number;
+  volume24hUsd: number;
+  liquidityUsd: number;
+  category: PredictionCategory;
+  endDate: string | null;
+}
+
+export interface TerminalPredictionsData {
+  markets: PredictionMarketItem[];
+  source: "polymarket";
+  updatedAt: string;
+}
+
+export interface BtcTreasuryCompany {
+  name: string;
+  symbol: string;
+  country: string;
+  totalHoldingsBtc: number;
+  entryValueUsd: number | null;
+  currentValueUsd: number | null;
+  percentOfSupply: number;
+}
+
+export interface TerminalTreasuriesData {
+  totalHoldingsBtc: number;
+  totalValueUsd: number | null;
+  percentOfSupply: number;
+  companies: BtcTreasuryCompany[];
+  source: "coingecko";
+  updatedAt: string;
+}
+
 export interface TerminalSnapshot {
   updatedAt: string;
   btcMarketCapUsd: number | null;
@@ -142,6 +180,8 @@ export interface TerminalSnapshot {
   countries: TerminalCountryMacro[];
   geopolitics: TerminalGeopoliticsData;
   security: TerminalSecurityData;
+  predictions: TerminalPredictionsData;
+  treasuries: TerminalTreasuriesData | null;
   news: TerminalNewsItem[];
 }
 

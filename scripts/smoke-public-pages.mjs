@@ -159,6 +159,14 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
       if (path === "/terminal") {
         await expect(page.locator('.terminal-grid .t-panel').first()).toBeVisible();
         await expect(page.getByRole('button', { name: /\+ Panels/i })).toBeVisible();
+        await expect(page.locator('#panel-predictions')).toBeVisible();
+        await expect(page.locator('#panel-treasuries')).toBeVisible();
+        await page.locator('.terminal-cmd-trigger').click();
+        const cmdDialog = page.getByRole('dialog', { name: /Terminal command palette/i });
+        await expect(cmdDialog).toBeVisible();
+        await cmdDialog.locator('.t-cmd-input').fill('BLOOM');
+        await cmdDialog.locator('.t-cmd-input').press('Enter');
+        await expect(page.locator('.terminal-shell')).toHaveAttribute('data-terminal-skin', 'bloom');
       }
       console.log(`Browser OK: ${path} — ${await title.textContent()}`);
     }

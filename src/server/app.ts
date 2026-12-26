@@ -283,6 +283,24 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
         (a) => `- [${a.severity.toUpperCase()} · ${a.category}] ${a.title} (${a.source})`,
       ),
       "",
+      ...(snap.predictions.markets.length
+        ? [
+            "## Prediction Markets (Polymarket Top Volume)",
+            ...snap.predictions.markets.slice(0, 6).map(
+              (m) => `- ${m.question}: YES ${m.yesPercent}% · 24h Vol $${Math.round(m.volume24hUsd).toLocaleString("en-US")}`,
+            ),
+            "",
+          ]
+        : []),
+      ...(snap.treasuries?.companies.length
+        ? [
+            `## Public Bitcoin Treasuries (${snap.treasuries.totalHoldingsBtc.toLocaleString("en-US")} BTC · ${snap.treasuries.percentOfSupply}% of 21M)`,
+            ...snap.treasuries.companies.slice(0, 6).map(
+              (c) => `- ${c.name} (${c.symbol}): ${c.totalHoldingsBtc.toLocaleString("en-US")} BTC (${c.percentOfSupply}% of 21M)`,
+            ),
+            "",
+          ]
+        : []),
       "Data is informational and indicative, not financial advice.",
     ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
 
