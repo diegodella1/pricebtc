@@ -177,7 +177,7 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
           message: "Terminal mobile horizontal overflow at 390px",
         }).toBeLessThanOrEqual(1);
         await page.setViewportSize({ width: 1440, height: 1000 });
-        for (const pwaPath of ["/site.webmanifest", "/sw.js", "/icon-192.png", "/apple-touch-icon.png", "/og-terminal.png", "/llms-full.txt"]) {
+        for (const pwaPath of ["/site.webmanifest", "/sw.js", "/icon-192.png", "/apple-touch-icon.png", "/og-terminal.png", "/llms-full.txt", "/openapi.json", "/free-bloomberg-terminal-alternative"]) {
           const assetRes = await page.request.get(`${base}${pwaPath}`);
           assert.equal(assetRes.status(), 200, `PWA/SEO asset ${pwaPath} status`);
         }

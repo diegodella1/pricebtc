@@ -1,7 +1,7 @@
 import { fetchZones, type ZoneSnapshot } from "../shared/liquidations.js";
 import { readFile } from "node:fs/promises";
 import seoPages from "../shared/seo-pages.json";
-import { renderPriceSnapshot, renderPriceMarkdown, injectOgMeta } from "./seo.js";
+import { renderPriceSnapshot, renderPriceMarkdown, renderTerminalSnapshot, injectOgMeta } from "./seo.js";
 import { generateOgImage } from "./og-image.js";
 import { join } from "node:path";
 import type { Pool } from "pg";
@@ -173,7 +173,7 @@ function registerResponsePolicies(app: FastifyInstance): void {
     if (path === "/sw.js") {
       reply.header("Service-Worker-Allowed", "/");
     }
-    if (["/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt", "/site.webmanifest", "/sw.js"].includes(path)) {
+    if (["/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt", "/openapi.json", "/site.webmanifest", "/sw.js"].includes(path)) {
       reply.header("Cache-Control", "no-cache, max-age=0, must-revalidate");
     }
     if (path.endsWith(".html")) reply.header("Cache-Control", "no-cache");
@@ -530,7 +530,7 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     };
   });
 
-  if (options.serveFrontend !== false) registerFrontend(app, options);
+  if (options.serveFrontend !== false) registerFrontend(app, options, terminalService);
 
   app.setErrorHandler((error, request, reply) => {
     request.log.error({ error }, "Request failed");
@@ -563,7 +563,7 @@ function parseCurrency(query: unknown, fx: FxReader, reply: FastifyReply): strin
   return parsed.data;
 }
 
-function registerFrontend(app: FastifyInstance, options: BuildAppOptions): void {
+function registerFrontend(app: FastifyInstance, options: BuildAppOptions, terminalService: TerminalService): void {
   const frontendRoot = process.env.PRICEBTC_FRONTEND_DIR ?? join(process.cwd(), "dist/client");
   const templates = new Map<string, Promise<string>>();
   void app.register(fastifyStatic, {
@@ -612,6 +612,21 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions): void 
         let html = await template;
         html = html.replace("<!--PRICE_SNAPSHOT-->", renderPriceSnapshot(price));
         html = injectOgMeta(html, price, currency);
+        return html;
+      }
+      if (route === "/terminal") {
+        let template = templates.get(filename);
+        if (!template) {
+          template = readFile(join(frontendRoot, filename), "utf8");
+          templates.set(filename, template);
+        }
+        const price = readObservation(options, "USD");
+        const snap = await Promise.race([
+          terminalService.getSnapshot().catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_200)),
+        ]);
+        const html = (await template).replace("<!--TERMINAL_SNAPSHOT-->", renderTerminalSnapshot(price, snap));
+        reply.header("Cache-Control", "no-cache").type("text/html; charset=utf-8");
         return html;
       }
       if (["/leaderboard", "/history"].includes(route)) reply.header("X-Robots-Tag", "noindex, follow");

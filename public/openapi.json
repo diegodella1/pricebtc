@@ -1,0 +1,151 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PRICEB.TC Free Bitcoin Bloomberg Terminal & Market API",
+    "version": "2.0.0",
+    "description": "Free, zero-API-key public JSON and Markdown endpoints powering the PRICEB.TC Bitcoin Bloomberg Terminal (/terminal): two-venue BTC/USD VWAP index, Coinbase Level-2 order book & whale tape, multi-symbol interactive OHLCV charts, Polymarket binary odds, public corporate BTC treasuries, Nasdaq earnings & IPO calendars, World Bank macro for 190+ nations, maritime chokepoints, CISA KEV cyber/crypto alerts, and financial newswires.",
+    "contact": {
+      "name": "PRICEB.TC",
+      "url": "https://priceb.tc/terminal",
+      "email": "contact@foreign.rodeo"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://priceb.tc",
+      "description": "Production public API (no authentication required, 120 req/min/IP)"
+    }
+  ],
+  "paths": {
+    "/api/terminal": {
+      "get": {
+        "operationId": "getTerminalSnapshot",
+        "summary": "Consolidated live Terminal JSON snapshot",
+        "description": "Returns BTC market cap, 1 BTC in Gold oz, Bitcoin on-chain/mempool, Binance Futures derivatives, Fear & Greed sentiment, global indices/commodities/forex/stocks/ETFs, 190+ countries World Bank macro, maritime trade chokepoints, CISA KEV cyber/AI/crypto security alerts, Polymarket prediction markets, corporate BTC treasuries, Nasdaq earnings & IPO calendars, and financial newswires.",
+        "responses": {
+          "200": {
+            "description": "Live terminal snapshot JSON",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/terminal/flow": {
+      "get": {
+        "operationId": "getTerminalOrderFlow",
+        "summary": "Live Coinbase Level-2 order book, whale tape & Coinbase Premium",
+        "responses": {
+          "200": {
+            "description": "Order book depth, bid/ask imbalance, recent trades (whales >= $25k), and Coinbase-Binance premium",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/terminal/chart": {
+      "get": {
+        "operationId": "getTerminalSymbolChart",
+        "summary": "Interactive multi-symbol OHLCV chart series",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "description": "Ticker symbol (e.g. NVDA, AAPL, MSTR, SPY, IBIT, GC=F, CL=F, EURUSD=X, BTC-USD)",
+            "schema": { "type": "string", "pattern": "^[A-Z0-9^.=/-]{1,16}$" }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "description": "Chart timeframe",
+            "schema": { "type": "string", "enum": ["1d", "5d", "1mo", "6mo", "1y"], "default": "1mo" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quote metadata and OHLCV chart points",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "400": { "description": "Invalid ticker symbol" },
+          "404": { "description": "Symbol chart unavailable" }
+        }
+      }
+    },
+    "/terminal.md": {
+      "get": {
+        "operationId": "getTerminalMarkdown",
+        "summary": "LLM-ready live Markdown snapshot of PRICEB.TC Terminal",
+        "responses": {
+          "200": {
+            "description": "Timestamped Markdown summary of live BTC, macro, commodities, Polymarket, treasuries, geopolitics, security, and calendars",
+            "content": { "text/markdown": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/api/price": {
+      "get": {
+        "operationId": "getLiveBitcoinPrice",
+        "summary": "Live timestamped Bitcoin price observation",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "description": "Three-letter ISO currency code (160+ supported, default USD)",
+            "schema": { "type": "string", "default": "USD" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live BTC observation with marketTimestamp, status, and venue sources",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "400": { "description": "Unsupported currency" },
+          "503": { "description": "Price snapshot unavailable" }
+        }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "operationId": "getBitcoinIntradayHistory",
+        "summary": "Intraday BTC/USD OHLCV and recorded taker buy/sell volume",
+        "parameters": [
+          { "name": "currency", "in": "query", "schema": { "type": "string", "default": "USD" } },
+          { "name": "range", "in": "query", "schema": { "type": "string", "enum": ["1h", "24h", "7d"], "default": "24h" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Intraday history payload",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/currencies": {
+      "get": {
+        "operationId": "listSupportedCurrencies",
+        "summary": "List 160+ supported FX currency codes",
+        "responses": {
+          "200": {
+            "description": "Supported currencies list",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/bitcoin-price.md": {
+      "get": {
+        "operationId": "getBitcoinPriceMarkdown",
+        "summary": "Single-observation Markdown BTC/USD snapshot",
+        "responses": {
+          "200": {
+            "description": "Markdown Bitcoin price observation",
+            "content": { "text/markdown": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  }
+}

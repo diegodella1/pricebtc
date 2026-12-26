@@ -1,4 +1,5 @@
 import type { PricePayload } from "../shared/contracts.js";
+import type { TerminalSnapshot } from "../shared/terminal-contracts.js";
 
 export function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -64,6 +65,59 @@ export function renderPriceSnapshot(price: PricePayload | null): string {
   const volume = price.volume24h ? `${Number(price.volume24h).toLocaleString("en-US", { maximumFractionDigits: 0 })} BTC` : "—";
   
   return `<div class="quote-label"><span>BTC / USD</span><span>Coinbase Exchange</span></div><p class="hero__price">${formatted}</p><div class="quote-context"><span>${price.change24h.toFixed(2)}% <small>24h</small></span><span>1 USD = <strong>${sats}</strong> sats</span></div><label class="currency-field" for="home-currency"><span class="currency-field__label">Display currency</span><span class="currency-field__control"><select id="home-currency" disabled><option>USD — US Dollar</option></select><span aria-hidden="true">⌄</span></span></label><div class="kpi-strip"><div class="kpi-item"><span class="kpi-label">High 24h</span><strong class="kpi-value">${high}</strong></div><div class="kpi-item"><span class="kpi-label">Low 24h</span><strong class="kpi-value">${low}</strong></div><div class="kpi-item"><span class="kpi-label">Volume 24h</span><strong class="kpi-value">${volume}</strong></div></div><p class="market-source"><span class="feed-state${price.status === "live" ? " is-live" : ""}"><i aria-hidden="true"></i>${status}</span> · Updated <span title="${timestamp}">${relativeTime}</span> · Coinbase BTC-USD</p><template id="initial-price" data-price="${serialized}"></template>`;
+}
+
+export function renderTerminalSnapshot(
+  price: PricePayload | null,
+  snap: TerminalSnapshot | null,
+): string {
+  const parts: string[] = [];
+  if (price) {
+    const usd = Number(price.price).toLocaleString("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const chg = `${price.change24h >= 0 ? "+" : ""}${price.change24h.toFixed(2)}%`;
+    parts.push(`<li><strong>BTC/USD:</strong> ${escapeHtml(usd)} (${escapeHtml(chg)} 24h) · Updated ${escapeHtml(price.marketTimestamp)}</li>`);
+  }
+  if (snap?.btcInGoldOz != null) {
+    parts.push(`<li><strong>1 BTC in Gold (XAU):</strong> ${escapeHtml(String(snap.btcInGoldOz))} oz</li>`);
+  }
+  if (snap?.treasuries) {
+    parts.push(
+      `<li><strong>Public Corporate BTC Treasuries:</strong> ${escapeHtml(snap.treasuries.totalHoldingsBtc.toLocaleString("en-US"))} BTC (${escapeHtml(String(snap.treasuries.percentOfSupply))}% of 21M cap)</li>`,
+    );
+  }
+  if (snap?.predictions?.markets?.length) {
+    const topPm = snap.predictions.markets
+      .slice(0, 3)
+      .map((m) => `${escapeHtml(m.question)} (YES ${escapeHtml(String(m.yesPercent))}%)`)
+      .join(" · ");
+    parts.push(`<li><strong>Polymarket Top Odds:</strong> ${topPm}</li>`);
+  }
+  if (snap?.geopolitics?.chokepoints?.length) {
+    const alerts = snap.geopolitics.chokepoints.filter((c) => c.status !== "normal");
+    const geoSummary = alerts.length
+      ? alerts.map((c) => `${escapeHtml(c.name)}: ${escapeHtml(c.status.toUpperCase())}`).join(" · ")
+      : `All ${snap.geopolitics.chokepoints.length} monitored maritime chokepoints clear`;
+    parts.push(`<li><strong>Global Maritime Chokepoints:</strong> ${geoSummary}</li>`);
+  }
+  if (snap?.security?.alerts?.length) {
+    parts.push(
+      `<li><strong>Cyber, AI &amp; Crypto Security:</strong> ${snap.security.counts.critical} critical · ${snap.security.counts.aiThreat} AI · ${snap.security.counts.cryptoHack} crypto hacks</li>`,
+    );
+  }
+  if (snap?.calendars?.earnings?.length) {
+    const earnList = snap.calendars.earnings
+      .slice(0, 4)
+      .map((e) => `${escapeHtml(e.symbol)} (${escapeHtml(e.date)} ${escapeHtml(e.time)})`)
+      .join(", ");
+    parts.push(`<li><strong>Upcoming Nasdaq Earnings:</strong> ${earnList}</li>`);
+  }
+  if (!parts.length) return "";
+  return `<section aria-label="Live Terminal Snapshot"><h2>Live Market &amp; Terminal Snapshot</h2><ul>${parts.join("")}</ul></section>`;
 }
 
 export function renderPriceMarkdown(price: PricePayload | null): string {
