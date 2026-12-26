@@ -754,7 +754,9 @@
   cursor: pointer;
   color: inherit;
 }
-.terminal-shell button.t-quote-row--btn:hover {
+.terminal-shell button.t-quote-row--btn:hover,
+.terminal-shell button.t-quote-row--btn.is-selected,
+.terminal-shell .t-quote-row--watch.is-selected {
   border-color: var(--accent-border);
   background: var(--accent-soft);
 }
@@ -818,6 +820,16 @@
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+.t-tape-col__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+.t-tape-col__head h4 {
+  margin: 0;
 }
 .t-book-rows {
   display: flex;
