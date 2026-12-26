@@ -82,17 +82,25 @@ const SYMBOL_SPECS: Array<{
   { symbol: "KC=F", displaySymbol: "COFFEE", name: "Coffee Arabica", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USX", unit: "¢/lb" },
   { symbol: "SB=F", displaySymbol: "SUGAR", name: "Sugar #11", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USX", unit: "¢/lb" },
   { symbol: "CC=F", displaySymbol: "COCOA", name: "Cocoa Futures", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USD", unit: "/mt" },
-  // Forex Pairs (Majors & LatAm)
+  // Forex Pairs (Majors, Crosses & LatAm)
   { symbol: "EURUSD=X", displaySymbol: "EUR/USD", name: "Euro / US Dollar", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
   { symbol: "GBPUSD=X", displaySymbol: "GBP/USD", name: "British Pound / USD", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
   { symbol: "USDJPY=X", displaySymbol: "USD/JPY", name: "US Dollar / Yen", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
   { symbol: "USDCHF=X", displaySymbol: "USD/CHF", name: "US Dollar / Franc", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
   { symbol: "AUDUSD=X", displaySymbol: "AUD/USD", name: "Australian Dollar / USD", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
   { symbol: "USDCAD=X", displaySymbol: "USD/CAD", name: "US Dollar / CAD", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
-  { symbol: "EURGBP=X", displaySymbol: "EUR/GBP", name: "Euro / British Pound", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "NZDUSD=X", displaySymbol: "NZD/USD", name: "New Zealand Dollar / USD", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "USDCNY=X", displaySymbol: "USD/CNY", name: "US Dollar / Yuan", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "EURGBP=X", displaySymbol: "EUR/GBP", name: "Euro / British Pound", category: "forex", subCategory: "cross", sector: "Forex", currency: "FX" },
+  { symbol: "EURJPY=X", displaySymbol: "EUR/JPY", name: "Euro / Japanese Yen", category: "forex", subCategory: "cross", sector: "Forex", currency: "FX" },
+  { symbol: "GBPJPY=X", displaySymbol: "GBP/JPY", name: "British Pound / Yen", category: "forex", subCategory: "cross", sector: "Forex", currency: "FX" },
+  { symbol: "EURCHF=X", displaySymbol: "EUR/CHF", name: "Euro / Swiss Franc", category: "forex", subCategory: "cross", sector: "Forex", currency: "FX" },
+  { symbol: "AUDJPY=X", displaySymbol: "AUD/JPY", name: "Australian Dollar / Yen", category: "forex", subCategory: "cross", sector: "Forex", currency: "FX" },
   { symbol: "USDBRL=X", displaySymbol: "USD/BRL", name: "US Dollar / Real", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
   { symbol: "USDMXN=X", displaySymbol: "USD/MXN", name: "US Dollar / Peso MX", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
   { symbol: "USDARS=X", displaySymbol: "USD/ARS", name: "US Dollar / Peso AR", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
+  { symbol: "USDCLP=X", displaySymbol: "USD/CLP", name: "US Dollar / Peso CL", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
+  { symbol: "USDCOP=X", displaySymbol: "USD/COP", name: "US Dollar / Peso CO", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
   // US Spot Bitcoin ETFs
   { symbol: "IBIT", displaySymbol: "IBIT", name: "iShares BTC ETF (BlackRock)", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
   { symbol: "FBTC", displaySymbol: "FBTC", name: "Fidelity Wise Origin BTC", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
@@ -979,6 +987,8 @@ export class TerminalService {
                           regularMarketPrice?: number;
                           chartPreviousClose?: number;
                           previousClose?: number;
+                          regularMarketDayHigh?: number;
+                          regularMarketDayLow?: number;
                         };
                       }>;
                     };
@@ -991,6 +1001,14 @@ export class TerminalService {
                     typeof prev === "number" && Number.isFinite(prev) && prev > 0
                       ? Number((((price - prev) / prev) * 100).toFixed(2))
                       : null;
+                  const dayHigh =
+                    typeof meta?.regularMarketDayHigh === "number" && Number.isFinite(meta.regularMarketDayHigh)
+                      ? meta.regularMarketDayHigh
+                      : null;
+                  const dayLow =
+                    typeof meta?.regularMarketDayLow === "number" && Number.isFinite(meta.regularMarketDayLow)
+                      ? meta.regularMarketDayLow
+                      : null;
                   return {
                     symbol: spec.symbol,
                     displaySymbol: spec.displaySymbol,
@@ -1000,6 +1018,9 @@ export class TerminalService {
                     sector: spec.sector,
                     price,
                     changePercent,
+                    previousClose: typeof prev === "number" && Number.isFinite(prev) ? prev : null,
+                    dayHigh,
+                    dayLow,
                     currency: spec.currency,
                     unit: spec.unit,
                     delayed: true,

@@ -62,6 +62,28 @@ describe("terminal Bento auto-fit layout engine", () => {
     ]);
   });
 
+  it("auto-balances multi-panel rows (3+ panels) without bumping panels onto a new row", () => {
+    const layout: PanelLayoutItem[] = [
+      { id: "btc-chart", cols: 6 },
+      { id: "symbol-chart", cols: 3 },
+      { id: "order-flow", cols: 3 },
+    ];
+    // Shrinking btc-chart from 6 -> 4 gives +2 cols to its right neighbor (symbol-chart)
+    const shrunk = resizePanelWithAutoBalance(layout, "btc-chart", 4);
+    expect(shrunk).toEqual([
+      { id: "btc-chart", cols: 4 },
+      { id: "symbol-chart", cols: 5 },
+      { id: "order-flow", cols: 3 },
+    ]);
+    // Growing order-flow from 3 -> 5 borrows 2 cols from widest sibling (symbol-chart 5 -> 3)
+    const grown = resizePanelWithAutoBalance(shrunk, "order-flow", 5);
+    expect(grown).toEqual([
+      { id: "btc-chart", cols: 4 },
+      { id: "symbol-chart", cols: 3 },
+      { id: "order-flow", cols: 5 },
+    ]);
+  });
+
   it("reorders panels and toggles 1x/2x Bento height cleanly", () => {
     const layout: PanelLayoutItem[] = [
       { id: "btc-chart", cols: 8, rows: 1 },

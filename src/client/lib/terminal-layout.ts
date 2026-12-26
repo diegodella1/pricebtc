@@ -185,8 +185,8 @@ export function computeAutoFitLayout(panels: PanelLayoutItem[], autoFit = true):
 }
 
 /**
- * Resizes a panel to `nextCols` and automatically adjusts its immediate row neighbor
- * when possible so the row stays balanced at 12 columns.
+ * Resizes a panel to `nextCols` and automatically adjusts its row neighbor(s)
+ * when possible so the row stays balanced at 12 columns without bumping panels to a new row.
  */
 export function resizePanelWithAutoBalance(
   panels: PanelLayoutItem[],
@@ -198,7 +198,10 @@ export function resizePanelWithAutoBalance(
   const target = computed.find((p) => p.id === id);
   if (!target) return panels;
 
-  const sameRow = computed.filter((p) => p.rowIndex === target.rowIndex && p.rows === target.rows);
+  const sameRow = computed
+    .filter((p) => p.rowIndex === target.rowIndex && p.rows === target.rows)
+    .sort((a, b) => a.colStart - b.colStart);
+
   if (sameRow.length === 2) {
     const sibling = sameRow.find((p) => p.id !== id)!;
     const siblingCols = MAX_COLS - clamped;
@@ -208,6 +211,45 @@ export function resizePanelWithAutoBalance(
         if (p.id === sibling.id) return { ...p, cols: siblingCols };
         return p;
       });
+    }
+  } else if (sameRow.length >= 3) {
+    const delta = clamped - target.effectiveCols;
+    if (delta === 0) return panels;
+    const targetIdx = sameRow.findIndex((p) => p.id === id);
+    const updates = new Map<PanelId, number>();
+    updates.set(id, clamped);
+
+    if (delta > 0) {
+      // Growing: borrow columns starting from immediate right neighbor, then other siblings widest-first.
+      const rightNeighbor = targetIdx + 1 < sameRow.length ? sameRow[targetIdx + 1]! : null;
+      const others = sameRow
+        .filter((p) => p.id !== id && p.id !== rightNeighbor?.id)
+        .sort((a, b) => b.effectiveCols - a.effectiveCols);
+      const candidates = rightNeighbor ? [rightNeighbor, ...others] : others;
+      let remaining = delta;
+      for (const cand of candidates) {
+        if (remaining <= 0) break;
+        const canGive = Math.max(0, cand.effectiveCols - MIN_COLS);
+        if (canGive <= 0) continue;
+        const take = Math.min(canGive, remaining);
+        updates.set(cand.id, cand.effectiveCols - take);
+        remaining -= take;
+      }
+      if (remaining === 0) {
+        return panels.map((p) => (updates.has(p.id) ? { ...p, cols: updates.get(p.id)! } : p));
+      }
+    } else {
+      // Shrinking: hand freed columns to immediate right neighbor (or left if rightmost).
+      const recipient =
+        targetIdx + 1 < sameRow.length
+          ? sameRow[targetIdx + 1]!
+          : targetIdx - 1 >= 0
+            ? sameRow[targetIdx - 1]!
+            : null;
+      if (recipient) {
+        updates.set(recipient.id, clampCols(recipient.effectiveCols + Math.abs(delta)));
+        return panels.map((p) => (updates.has(p.id) ? { ...p, cols: updates.get(p.id)! } : p));
+      }
     }
   }
 
@@ -315,4 +357,21 @@ export function formatMarketQuoteInUnit(
     maximumFractionDigits: 2,
   });
   return `${prefix}${formatted}${quote.unit ?? ""}`;
+}
+
+export function formatChartPriceInUnit(
+  value: number,
+  currency: string,
+  unit: QuoteUnit,
+  btcPriceUsd: number | null,
+): string {
+  if (!Number.isFinite(value)) return "—";
+  const upper = currency.toUpperCase();
+  if (unit !== "usd" && (upper === "USD" || upper === "USX") && btcPriceUsd && btcPriceUsd > 0) {
+    const usdVal = upper === "USX" ? value / 100 : value;
+    return unit === "btc" ? formatBtcCompact(usdVal / btcPriceUsd) : formatSatsCompact((usdVal / btcPriceUsd) * 100_000_000);
+  }
+  const decimals = Math.abs(value) >= 50 ? 2 : Math.abs(value) >= 2 ? 2 : 4;
+  const prefix = upper === "USD" ? "$" : "";
+  return `${prefix}${value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
