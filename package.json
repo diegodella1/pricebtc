@@ -24,6 +24,7 @@
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
     "smoke:static": "node scripts/smoke-static.mjs",
+    "seo:indexnow": "node scripts/ping-indexnow.mjs",
     "load:sse": "node scripts/load-sse.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "db:up": "docker compose -p pricebtc-sats -f compose.sats-bid.yml up -d --wait",
