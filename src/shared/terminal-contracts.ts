@@ -286,3 +286,26 @@ export interface TerminalFlowSnapshot {
   } | null;
   trades: TapeTrade[];
 }
+
+export const TERMINAL_TV_CHANNELS = [
+  { id: "bloomberg", label: "Bloomberg TV", channelId: "UCIALMKvObZNtJ6AmdCLP7Lg" },
+  { id: "yahoo", label: "Yahoo Finance", channelId: "UCEAZeUIeJs0IjQiqTCdVSIg" },
+  { id: "dw", label: "DW News", channelId: "UCknLrEdhRCp1aegoMqRaCZg" },
+  { id: "france24", label: "France 24", channelId: "UCQfwfsi5VrQ8yKZ-UWmAEFg" },
+  { id: "aljazeera", label: "Al Jazeera", channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg" },
+] as const;
+
+export type TerminalTvChannelId = (typeof TERMINAL_TV_CHANNELS)[number]["id"];
+
+export interface TerminalTvStream {
+  id: TerminalTvChannelId;
+  label: string;
+  channelId: string;
+  videoId: string | null;
+  embedUrl: string;
+  watchUrl: string;
+  title: string | null;
+  isLive: boolean;
+  playableInEmbed: boolean;
+  resolvedAt: string;
+}

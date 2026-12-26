@@ -6,7 +6,7 @@ import { BtcConverter } from "../components/btc-converter.js";
 import { PriceAlertControl } from "../components/price-alert-control.js";
 import { CurrencyChips } from "../components/currency-chips.js";
 import { useCurrencies, useLivePrice, usePriceHistory } from "../hooks/use-market.js";
-import { useSymbolChart, useTerminalData, useTerminalFlow } from "../hooks/use-terminal.js";
+import { useSymbolChart, useTerminalData, useTerminalFlow, useTerminalTv } from "../hooks/use-terminal.js";
 import { formatPercent, formatPrice, formatRelativeTime } from "../lib/format.js";
 import { getMarketTelemetry } from "../lib/market-telemetry.js";
 import {
@@ -25,7 +25,11 @@ import {
   type TerminalSkin,
 } from "../lib/terminal-layout.js";
 import type { HistoryRange } from "../../shared/widget-config.js";
-import type { TerminalChartRange, TerminalMarketQuote } from "../../shared/terminal-contracts.js";
+import {
+  TERMINAL_TV_CHANNELS,
+  type TerminalChartRange,
+  type TerminalMarketQuote,
+} from "../../shared/terminal-contracts.js";
 import "../terminal.css";
 
 type PresetId = "full" | "equities" | "trader" | "macro" | "core";
@@ -137,13 +141,7 @@ const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = 
   },
 };
 
-const TV_CHANNELS = [
-  { id: "bloomberg", label: "Bloomberg TV", channelId: "UCIALMKvObZNtJ6AmdCLP7Lg" },
-  { id: "yahoo", label: "Yahoo Finance", channelId: "UCEAZeUIeJs0IjQiqTCdVSIg" },
-  { id: "dw", label: "DW News", channelId: "UCknLrEdhRCp1aegoMqRaCZg" },
-  { id: "france24", label: "France 24", channelId: "UCQfwfsi5VrQ8yKZ-UWmAEFg" },
-  { id: "aljazeera", label: "Al Jazeera", channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg" },
-] as const;
+const TV_CHANNELS = TERMINAL_TV_CHANNELS;
 
 const TERMINAL_FAQ = [
   {
@@ -384,6 +382,11 @@ export function TerminalPage() {
   const { flow } = useTerminalFlow(hasFlowPanel);
   const hasSymbolChart = panels.some((p) => p.id === "symbol-chart");
   const { chart: symbolChart, loading: symbolChartLoading, error: symbolChartError } = useSymbolChart(activeSymbol, symbolRange, hasSymbolChart);
+  const hasLiveTvPanel = panels.some((p) => p.id === "live-tv");
+  const { stream: tvStream, loading: tvLoading, refresh: refreshTvStream } = useTerminalTv(
+    tvChannel,
+    hasLiveTvPanel && !customTvEmbed,
+  );
 
   const computedPanels = useMemo(() => computeAutoFitLayout(panels, autoFit), [panels, autoFit]);
 
@@ -818,9 +821,14 @@ export function TerminalPage() {
   }, [allCountries, countryQuery, countryRegion, countrySort, terminal?.btcMarketCapUsd]);
 
   const selectedTv = TV_CHANNELS.find((c) => c.id === tvChannel) ?? TV_CHANNELS[0];
+  const resolvedTv = !customTvEmbed && tvStream?.id === selectedTv.id ? tvStream : null;
+  const tvResolving = !customTvEmbed && tvLoading && !resolvedTv;
   const activeTvSrc =
     customTvEmbed ??
+    resolvedTv?.embedUrl ??
     `https://www.youtube-nocookie.com/embed/live_stream?channel=${selectedTv.channelId}&autoplay=1&mute=1`;
+  const activeTvWatchUrl =
+    resolvedTv?.watchUrl ?? `https://www.youtube.com/channel/${selectedTv.channelId}/live`;
 
   const totalGridRows = useMemo(
     () => Math.max(1, ...computedPanels.map((p) => p.rowIndex + p.rows)),
@@ -1961,21 +1969,54 @@ export function TerminalPage() {
                   {ch.label.replace(/ TV| News| Finance/, "")}
                 </button>
               ))}
+              {!customTvEmbed && (
+                <button
+                  type="button"
+                  className="t-tv-util"
+                  title="Re-resolve live YouTube stream link"
+                  aria-label={`Refresh ${selectedTv.label} live stream`}
+                  onClick={() => {
+                    setTvActive(true);
+                    refreshTvStream();
+                  }}
+                >
+                  ↻
+                </button>
+              )}
+              <a
+                className="t-tv-util"
+                href={activeTvWatchUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Open ${selectedTv.label} on YouTube`}
+                aria-label={`Open ${selectedTv.label} on YouTube`}
+              >
+                ↗
+              </a>
             </div>
             <div className="t-tv-stage">
               {tvActive ? (
-                <iframe
-                  key={activeTvSrc}
-                  src={activeTvSrc}
-                  title={`${selectedTv.label} live stream`}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
+                tvResolving ? (
+                  <div className="t-tv-poster">
+                    <strong>{selectedTv.label} · Connecting…</strong>
+                    <p>Resolving current live broadcast URL…</p>
+                  </div>
+                ) : (
+                  <iframe
+                    key={activeTvSrc}
+                    src={activeTvSrc}
+                    title={resolvedTv?.title ? `${selectedTv.label}: ${resolvedTv.title}` : `${selectedTv.label} live stream`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                )
               ) : (
                 <div className="t-tv-poster">
                   <strong>{selectedTv.label} · Live</strong>
-                  <p>Official YouTube privacy-enhanced embed loads on demand (muted by default).</p>
+                  <p>
+                    {resolvedTv?.title ?? "Official YouTube privacy-enhanced embed loads on demand (muted by default)."}
+                  </p>
                   <button type="button" className="t-tv-play" onClick={() => setTvActive(true)}>
                     ▶ Watch Live
                   </button>

@@ -2,35 +2,37 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { MarketSnapshot, VenueSource } from "../../shared/contracts.js";
-import type {
-  BtcTreasuryCompany,
-  EarningsCalendarItem,
-  IpoCalendarItem,
-  OrderBookLevel,
-  PredictionCategory,
-  PredictionMarketItem,
-  SecurityCategory,
-  SecuritySeverity,
-  TapeTrade,
-  TerminalCalendarsData,
-  TerminalChartPoint,
-  TerminalChartRange,
-  TerminalCountryMacro,
-  TerminalDerivativesData,
-  TerminalFlowSnapshot,
-  TerminalGdpEntry,
-  TerminalGeopoliticsData,
-  TerminalMarketQuote,
-  TerminalNetworkData,
-  TerminalNewsItem,
-  TerminalPredictionsData,
-  TerminalSecurityAlert,
-  TerminalSecurityData,
-  TerminalSentimentData,
-  TerminalSnapshot,
-  TerminalSymbolChart,
-  TerminalTreasuriesData,
-  TradeChokepointStatus,
+import {
+  TERMINAL_TV_CHANNELS,
+  type BtcTreasuryCompany,
+  type EarningsCalendarItem,
+  type IpoCalendarItem,
+  type OrderBookLevel,
+  type PredictionCategory,
+  type PredictionMarketItem,
+  type SecurityCategory,
+  type SecuritySeverity,
+  type TapeTrade,
+  type TerminalCalendarsData,
+  type TerminalChartPoint,
+  type TerminalChartRange,
+  type TerminalCountryMacro,
+  type TerminalDerivativesData,
+  type TerminalFlowSnapshot,
+  type TerminalGdpEntry,
+  type TerminalGeopoliticsData,
+  type TerminalMarketQuote,
+  type TerminalNetworkData,
+  type TerminalNewsItem,
+  type TerminalPredictionsData,
+  type TerminalSecurityAlert,
+  type TerminalSecurityData,
+  type TerminalSentimentData,
+  type TerminalSnapshot,
+  type TerminalSymbolChart,
+  type TerminalTreasuriesData,
+  type TerminalTvStream,
+  type TradeChokepointStatus,
 } from "../../shared/terminal-contracts.js";
 
 type Fetcher = typeof fetch;
@@ -405,6 +407,48 @@ export function parseRssHeadlines(
   return items;
 }
 
+export function parseYoutubeLiveHtml(
+  html: string,
+  channel: (typeof TERMINAL_TV_CHANNELS)[number],
+  resolvedAt = new Date().toISOString(),
+): TerminalTvStream {
+  const canonicalMatch = /<link\s+rel="canonical"\s+href="https:\/\/www\.youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})"/i.exec(html);
+  const detailsMatch = /"videoDetails":\{"videoId":"([a-zA-Z0-9_-]{11})"/.exec(html);
+  const candidateId = canonicalMatch?.[1] ?? detailsMatch?.[1] ?? null;
+
+  const statusMatch = /"playabilityStatus":\{"status":"([A-Z_]+)"/.exec(html);
+  const playabilityStatus = statusMatch?.[1] ?? null;
+  const blockedStatuses = new Set(["ERROR", "UNPLAYABLE", "LOGIN_REQUIRED", "LIVE_STREAM_OFFLINE"]);
+  const statusOk = playabilityStatus == null || !blockedStatuses.has(playabilityStatus);
+  const playableInEmbed = !/"playableInEmbed":false/.test(html);
+  const isLive = /"isLive":true/.test(html) || /"isLiveNow":true/.test(html) || /"isLiveContent":true/.test(html);
+
+  const rawTitle = /<title>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  const cleanedTitle = rawTitle
+    ? decodeXmlEntities(rawTitle).replace(/\s*-\s*YouTube\s*$/i, "").trim() || null
+    : null;
+
+  const canDirectEmbed = Boolean(candidateId && statusOk && playableInEmbed);
+  const videoId = canDirectEmbed ? candidateId : null;
+
+  return {
+    id: channel.id,
+    label: channel.label,
+    channelId: channel.channelId,
+    videoId,
+    embedUrl: videoId
+      ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1`
+      : `https://www.youtube-nocookie.com/embed/live_stream?channel=${channel.channelId}&autoplay=1&mute=1`,
+    watchUrl: candidateId
+      ? `https://www.youtube.com/watch?v=${candidateId}`
+      : `https://www.youtube.com/channel/${channel.channelId}/live`,
+    title: candidateId ? cleanedTitle : null,
+    isLive: Boolean(candidateId && isLive && statusOk),
+    playableInEmbed,
+    resolvedAt,
+  };
+}
+
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
@@ -428,6 +472,7 @@ export class TerminalService {
   private treasuriesCache: CacheEntry<TerminalTreasuriesData | null> | null = null;
   private calendarsCache: CacheEntry<TerminalCalendarsData> | null = null;
   private symbolChartCache = new Map<string, CacheEntry<TerminalSymbolChart>>();
+  private tvStreamCache = new Map<string, CacheEntry<TerminalTvStream>>();
   private newsCache: CacheEntry<TerminalNewsItem[]> | null = null;
   private flowCache: CacheEntry<TerminalFlowSnapshot> | null = null;
 
@@ -491,6 +536,73 @@ export class TerminalService {
       calendars,
       news,
     };
+  }
+
+  async resolveTvStream(channelKeyOrId: string, forceRefresh = false): Promise<TerminalTvStream | null> {
+    const normalized = channelKeyOrId.trim();
+    const channel = TERMINAL_TV_CHANNELS.find(
+      (c) => c.id === normalized.toLowerCase() || c.channelId === normalized,
+    );
+    if (!channel) return null;
+
+    const nowMs = this.now();
+    const existing = this.tvStreamCache.get(channel.id);
+    if (existing) {
+      const resolvedMs = Date.parse(existing.value.resolvedAt);
+      const cooldownActive = Number.isFinite(resolvedMs) && nowMs - resolvedMs < 15_000;
+      if ((!forceRefresh && existing.expiresAt > nowMs) || (forceRefresh && cooldownActive)) {
+        return existing.value;
+      }
+      if (existing.inflight) return existing.inflight;
+    }
+
+    const fallback = (resolvedAt: string): TerminalTvStream => ({
+      id: channel.id,
+      label: channel.label,
+      channelId: channel.channelId,
+      videoId: null,
+      embedUrl: `https://www.youtube-nocookie.com/embed/live_stream?channel=${channel.channelId}&autoplay=1&mute=1`,
+      watchUrl: `https://www.youtube.com/channel/${channel.channelId}/live`,
+      title: null,
+      isLive: false,
+      playableInEmbed: true,
+      resolvedAt,
+    });
+
+    const inflight = (async (): Promise<TerminalTvStream> => {
+      try {
+        const response = await this.fetcher(`https://www.youtube.com/channel/${channel.channelId}/live`, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const html = await response.text();
+        const resolvedAt = new Date(this.now()).toISOString();
+        const stream = parseYoutubeLiveHtml(html, channel, resolvedAt);
+        const ttlMs = stream.videoId ? 300_000 : 60_000;
+        this.tvStreamCache.set(channel.id, { value: stream, expiresAt: this.now() + ttlMs });
+        return stream;
+      } catch {
+        if (existing) {
+          this.tvStreamCache.set(channel.id, { value: existing.value, expiresAt: this.now() + 60_000 });
+          return existing.value;
+        }
+        const value = fallback(new Date(this.now()).toISOString());
+        this.tvStreamCache.set(channel.id, { value, expiresAt: this.now() + 60_000 });
+        return value;
+      }
+    })();
+
+    if (existing) {
+      this.tvStreamCache.set(channel.id, { ...existing, inflight });
+    } else {
+      this.tvStreamCache.set(channel.id, { value: fallback(new Date(nowMs).toISOString()), expiresAt: 0, inflight });
+    }
+
+    return inflight;
   }
 
   async getSymbolChart(rawSymbol: string, rawRange: TerminalChartRange = "1mo"): Promise<TerminalSymbolChart | null> {
