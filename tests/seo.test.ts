@@ -31,7 +31,29 @@ async function frontend(snapshot: MarketSnapshot | null, state: "live" | "degrad
     fx: { supportsCurrency: () => true, convertUsd: p => p, getCurrencies: () => [], getStatus: () => ({ state: "live", updatedAt: null }) },
     history: { getHistory: async range => ({ range, points: [], cachedAt: "", source: "coinbase", high24h: null, low24h: null, volume24h: null }) },
     dailyHistory: { getDailyHistory: async () => [] },
-    streams: { open: () => undefined, getClientCount: () => 0 }, logger: false,
+    streams: { open: () => undefined, getClientCount: () => 0 },
+    terminal: {
+      getSnapshot: async () => ({
+        updatedAt: new Date().toISOString(),
+        btcMarketCapUsd: 1_900_000_000_000,
+        btcInGoldOz: 35.1,
+        network: null,
+        derivatives: null,
+        sentiment: null,
+        markets: [],
+        gdp: [],
+        countries: [],
+        geopolitics: { chokepoints: [], headlines: [], updatedAt: new Date().toISOString() },
+        security: { alerts: [], counts: { critical: 0, aiThreat: 0, cryptoHack: 0, zeroDay: 0 }, updatedAt: new Date().toISOString() },
+        predictions: { markets: [], source: "polymarket", updatedAt: new Date().toISOString() },
+        treasuries: null,
+        calendars: { earnings: [], ipos: [], source: "nasdaq", updatedAt: new Date().toISOString() },
+        news: [],
+      }),
+      getFlow: async () => ({ updatedAt: new Date().toISOString(), source: "coinbase", coinbasePremiumUsd: null, coinbasePremiumPercent: null, orderBook: null, trades: [] }),
+      getSymbolChart: async () => null,
+    } as never,
+    logger: false,
   });
   cleanup.push(() => app.close());
   return app;

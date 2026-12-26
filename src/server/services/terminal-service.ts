@@ -853,7 +853,7 @@ export class TerminalService {
         3 * 60_000,
         async () => {
           const quotes: TerminalMarketQuote[] = [];
-          const chunkSize = 6;
+          const chunkSize = 12;
           for (let i = 0; i < SYMBOL_SPECS.length; i += chunkSize) {
             const chunk = SYMBOL_SPECS.slice(i, i + chunkSize);
             const results = await Promise.all(
@@ -870,7 +870,7 @@ export class TerminalService {
                         };
                       }>;
                     };
-                  }>(`https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=1d&range=2d`, 5_000);
+                  }>(`https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=1d&range=2d`, 4_000);
                   const meta = data.chart?.result?.[0]?.meta;
                   const price = meta?.regularMarketPrice;
                   if (typeof price !== "number" || !Number.isFinite(price)) return null;
