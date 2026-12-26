@@ -9,9 +9,15 @@ PRICEB.TC is a free, zero-account **Bitcoin Bloomberg Terminal**, global crypto 
 ## Key Features
 
 ### 1. Free Bitcoin Bloomberg Terminal (`/terminal`)
-15 modular, **drag-and-drop & 2D Bento auto-fitting** financial windows on a 12-column dense Bento grid with a **keyboard-first `Ctrl+K` / `` ` `` Command Palette** (`BTCX`, `PM`, `BTCT`, `GEO`, `SEC`, `GDP`, `SATS`, `BLOOM`, `DES XAU`), **4 Terminal Skins** (`Dark | Bloom Amber | Desk | CRT`), clickable **`DES` triple-unit Asset Inspector**, `1H/2H` height toggles, `Bento Fit: ON/OFF`, and global **`USD | BTC | SATS`** quote denomination:
+19 modular, **zero-scroll desktop & mobile PWA 2D Bento** financial windows with a **keyboard-first `Ctrl+K` / `` ` `` Command Palette** (`BTCX`, `CHART`, `MAP`, `EQ`, `FX`, `CAL`, `PM`, `BTCT`, `GEO`, `SEC`, `GDP`, `SATS`, `BLOOM`, `DES XAU`), **4 Terminal Skins** (`Dark | Bloom Amber | Desk | CRT`), clickable **`DES` triple-unit Asset Inspector**, 5 zero-scroll presets (`Full Bento | Equities | Trader Desk | Macro & Risk | Bitcoin Core`), and global **`USD | BTC | SATS`** quote denomination:
 
-- **BTC Live Market:** Two-venue volume-weighted BTC/USD index (`Coinbase Exchange + Binance`), interactive Line & OHLC Candlestick charts (`1h / 24h / 7d`), estimated liquidation profile, 160+ currency switcher, and live sats-per-dollar.
+- **BTC Live Market (`BTCX`):** Two-venue volume-weighted BTC/USD index (`Coinbase Exchange + Binance`), interactive Line & OHLC Candlestick charts (`1h / 24h / 7d`), estimated liquidation profile, 160+ currency switcher, and live sats-per-dollar.
+- **Interactive Multi-Symbol Chart (`CHART`):** Switch to ANY stock, ETF, Forex pair, commodity future, or crypto symbol (`NVDA`, `AAPL`, `MSTR`, `SPY`, `EURUSD=X`, `GC=F`, `BTC-USD`), switch ranges (`1D | 5D | 1M | 6M | 1Y`), Line/OHLC Candles, and live sync when clicking any ticker across the terminal.
+- **Market Heatmap (`MAP`):** Color-coded sector heatmap across Stocks, Crypto Equities, BTC ETFs, Commodities Futures, and Forex — click any tile to load its live chart.
+- **Stocks & Custom Watchlist (`EQ`):** Star (`★`) and follow any ticker (persisted in `localStorage`) with custom live ticker lookup (`+ Watch`).
+- **Forex Pairs (`FX`) & Global Commodities Futures (`CMD`):** Major & LatAm FX pairs (`EUR/USD`, `GBP/USD`, `USD/JPY`, `USD/CHF`, `AUD/USD`, `USD/CAD`, `USD/BRL`, `USD/MXN`, `USD/ARS`) plus Metals, Energy, Grains & Softs (`Gold XAU`, `BTC in Gold oz`, `Silver`, `Copper`, `Platinum`, `Palladium`, `WTI/Brent`, `NatGas`, `RBOB`, `Wheat`, `Corn`, `Soybeans`, `Coffee`, `Sugar`, `Cocoa`).
+- **Earnings & IPOs Calendar (`CAL`):** Live Nasdaq upcoming corporate earnings (`BMO/AMC`, Est. EPS) and IPO calendar (`Upcoming / Priced / Filed`).
+- **Financial Newswires (`NEWS`):** Source-filterable live RSS newswires from **Benzinga**, **The Motley Fool**, **MarketWatch**, **CNBC**, **Yahoo Finance**, **CoinDesk**, and **Cointelegraph**.
 - **Order Book & Whale Tape (`FLOW`):** Live Coinbase Level-2 bid/ask depth, bid/ask imbalance bar, real-time **Coinbase Premium** spread (`Coinbase - Binance`), and live trade tape highlighting whale prints (`≥ $25k`).
 - **Prediction Markets (`PM`):** Live top-volume **Polymarket** odds (`YES %` bars, 24h volume, liquidity in `USD | BTC | SATS`) filtered across Crypto, Macro/Fed, and Geopolitics.
 - **BTC Treasuries & Spot ETFs (`BTCT / BETF`):** Public corporate Bitcoin holdings (`CoinGecko Public Treasury API` + live % of 21M supply) alongside US Spot Bitcoin ETFs (`IBIT`, `FBTC`, `ARKB`, `BITB`).

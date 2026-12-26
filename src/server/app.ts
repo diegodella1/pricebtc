@@ -157,7 +157,7 @@ function registerResponsePolicies(app: FastifyInstance): void {
     const frameSrcPolicy = isTerminal ? " frame-src https://www.youtube-nocookie.com https://www.youtube.com;" : "";
     reply.header(
       "Content-Security-Policy",
-      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com;${frameSrcPolicy} frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
+      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; worker-src 'self'; manifest-src 'self';${frameSrcPolicy} frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
     );
     reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
     if (isRenderer) {
@@ -167,7 +167,15 @@ function registerResponsePolicies(app: FastifyInstance): void {
     } else {
       reply.header("X-Frame-Options", "DENY");
     }
-    if (["/robots.txt", "/sitemap.xml", "/llms.txt"].includes(path)) reply.header("Cache-Control", "no-cache, max-age=0, must-revalidate");
+    if (isTerminal) {
+      reply.header("Link", '<https://priceb.tc/terminal.md>; rel="alternate"; type="text/markdown"');
+    }
+    if (path === "/sw.js") {
+      reply.header("Service-Worker-Allowed", "/");
+    }
+    if (["/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt", "/site.webmanifest", "/sw.js"].includes(path)) {
+      reply.header("Cache-Control", "no-cache, max-age=0, must-revalidate");
+    }
     if (path.endsWith(".html")) reply.header("Cache-Control", "no-cache");
     return payload;
   });
@@ -229,6 +237,22 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
   app.get("/api/terminal/flow", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     return terminalService.getFlow();
+  });
+
+  app.get("/api/terminal/chart", async (request, reply) => {
+    const query = request.query as { symbol?: string; range?: string };
+    const rawSymbol = typeof query.symbol === "string" ? query.symbol.trim().toUpperCase() : "";
+    if (!/^[A-Z0-9^.=/-]{1,16}$/.test(rawSymbol)) {
+      return reply.code(400).send({ code: "INVALID_SYMBOL", message: "Invalid ticker symbol" });
+    }
+    const allowedRanges = new Set(["1d", "5d", "1mo", "6mo", "1y"]);
+    const range = typeof query.range === "string" && allowedRanges.has(query.range) ? (query.range as "1d" | "5d" | "1mo" | "6mo" | "1y") : "1mo";
+    const chart = await terminalService.getSymbolChart(rawSymbol, range);
+    if (!chart) {
+      return reply.code(404).send({ code: "SYMBOL_NOT_FOUND", message: "Symbol chart unavailable" });
+    }
+    reply.header("Cache-Control", "public, max-age=30");
+    return chart;
   });
 
   app.get("/terminal.md", async (_request, reply) => {
@@ -297,6 +321,24 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
             `## Public Bitcoin Treasuries (${snap.treasuries.totalHoldingsBtc.toLocaleString("en-US")} BTC · ${snap.treasuries.percentOfSupply}% of 21M)`,
             ...snap.treasuries.companies.slice(0, 6).map(
               (c) => `- ${c.name} (${c.symbol}): ${c.totalHoldingsBtc.toLocaleString("en-US")} BTC (${c.percentOfSupply}% of 21M)`,
+            ),
+            "",
+          ]
+        : []),
+      ...(snap.calendars?.earnings.length
+        ? [
+            "## Upcoming Earnings Calendar (Nasdaq)",
+            ...snap.calendars.earnings.slice(0, 6).map(
+              (e) => `- ${e.symbol} (${e.name}): ${e.date} ${e.time}${e.epsForecast ? ` · Est EPS ${e.epsForecast}` : ""}`,
+            ),
+            "",
+          ]
+        : []),
+      ...(snap.calendars?.ipos.length
+        ? [
+            "## IPO Calendar (Nasdaq)",
+            ...snap.calendars.ipos.slice(0, 5).map(
+              (i) => `- ${i.symbol} (${i.name}): ${i.status.toUpperCase()} · ${i.expectedDate}${i.priceRange ? ` · ${i.priceRange}` : ""}`,
             ),
             "",
           ]

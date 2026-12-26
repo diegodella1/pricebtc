@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { SiteHeader } from "../components/site-header.js";
 import { MarketChart } from "../components/market-chart.js";
+import { SymbolChartCanvas } from "../components/symbol-chart.js";
 import { BtcConverter } from "../components/btc-converter.js";
 import { PriceAlertControl } from "../components/price-alert-control.js";
 import { CurrencyChips } from "../components/currency-chips.js";
 import { useCurrencies, useLivePrice, usePriceHistory } from "../hooks/use-market.js";
-import { useTerminalData, useTerminalFlow } from "../hooks/use-terminal.js";
+import { useSymbolChart, useTerminalData, useTerminalFlow } from "../hooks/use-terminal.js";
 import { formatPercent, formatPrice, formatRelativeTime } from "../lib/format.js";
 import { getMarketTelemetry } from "../lib/market-telemetry.js";
 import {
@@ -24,26 +25,30 @@ import {
   type TerminalSkin,
 } from "../lib/terminal-layout.js";
 import type { HistoryRange } from "../../shared/widget-config.js";
-import type { TerminalMarketQuote } from "../../shared/terminal-contracts.js";
+import type { TerminalChartRange, TerminalMarketQuote } from "../../shared/terminal-contracts.js";
 import "../terminal.css";
 
-type PresetId = "full" | "trader" | "macro" | "core";
+type PresetId = "full" | "equities" | "trader" | "macro" | "core";
 
 const PANEL_META: Record<PanelId, { title: string; tag: string; mnemonic: string; defaultCols: number; defaultRows: PanelRows }> = {
-  "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", mnemonic: "BTCX", defaultCols: 8, defaultRows: 2 },
-  "order-flow": { title: "Order Book & Whale Tape", tag: "FLOW", mnemonic: "FLOW", defaultCols: 4, defaultRows: 1 },
-  predictions: { title: "Prediction Markets", tag: "PM · POLYMARKET", mnemonic: "PM", defaultCols: 6, defaultRows: 2 },
-  treasuries: { title: "BTC Treasuries & Spot ETFs", tag: "BTCT / BETF", mnemonic: "BTCT", defaultCols: 6, defaultRows: 2 },
-  geopolitics: { title: "Geopolitics & Trade Routes", tag: "CHOKEPOINTS", mnemonic: "GEO", defaultCols: 6, defaultRows: 2 },
-  "macro-gdp": { title: "World Economies (190+ Countries)", tag: "WORLD BANK", mnemonic: "GDP", defaultCols: 6, defaultRows: 2 },
-  security: { title: "Cyber, AI Threats & Hacks", tag: "CISA / SEC", mnemonic: "SEC", defaultCols: 6, defaultRows: 2 },
-  indices: { title: "Global Indices & FX", tag: "MACRO", mnemonic: "IDX", defaultCols: 6, defaultRows: 1 },
-  commodities: { title: "Metals, Energy & Grains", tag: "XAU / OIL / WHEAT", mnemonic: "CMD", defaultCols: 6, defaultRows: 2 },
-  stocks: { title: "BTC Proxies & Tech", tag: "EQUITIES", mnemonic: "EQ", defaultCols: 6, defaultRows: 1 },
-  derivatives: { title: "Derivatives & Leverage", tag: "PERPS", mnemonic: "PERP", defaultCols: 4, defaultRows: 1 },
-  onchain: { title: "Bitcoin On-Chain & Fees", tag: "MEMPOOL", mnemonic: "MEMP", defaultCols: 4, defaultRows: 1 },
-  "live-tv": { title: "Live Financial TV", tag: "YOUTUBE", mnemonic: "TV", defaultCols: 6, defaultRows: 2 },
-  "news-wire": { title: "Market News Wire", tag: "RSS", mnemonic: "NEWS", defaultCols: 4, defaultRows: 1 },
+  "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", mnemonic: "BTCX", defaultCols: 6, defaultRows: 2 },
+  "symbol-chart": { title: "Interactive Symbol Chart", tag: "TICKER CHART", mnemonic: "CHART", defaultCols: 6, defaultRows: 2 },
+  heatmap: { title: "Market Heatmap", tag: "SECTORS", mnemonic: "MAP", defaultCols: 6, defaultRows: 1 },
+  "order-flow": { title: "Order Book & Whale Tape", tag: "FLOW", mnemonic: "FLOW", defaultCols: 3, defaultRows: 1 },
+  stocks: { title: "Stocks & Watchlist", tag: "WATCHLIST", mnemonic: "EQ", defaultCols: 3, defaultRows: 1 },
+  forex: { title: "Forex Pairs", tag: "FX", mnemonic: "FX", defaultCols: 3, defaultRows: 1 },
+  calendars: { title: "Earnings & IPOs", tag: "CALENDAR", mnemonic: "CAL", defaultCols: 3, defaultRows: 1 },
+  predictions: { title: "Prediction Markets", tag: "PM · POLYMARKET", mnemonic: "PM", defaultCols: 3, defaultRows: 1 },
+  treasuries: { title: "BTC Treasuries & Spot ETFs", tag: "BTCT / BETF", mnemonic: "BTCT", defaultCols: 3, defaultRows: 1 },
+  geopolitics: { title: "Geopolitics & Trade Routes", tag: "CHOKEPOINTS", mnemonic: "GEO", defaultCols: 3, defaultRows: 1 },
+  "macro-gdp": { title: "World Economies (190+ Countries)", tag: "WORLD BANK", mnemonic: "GDP", defaultCols: 3, defaultRows: 1 },
+  security: { title: "Cyber, AI Threats & Hacks", tag: "CISA / SEC", mnemonic: "SEC", defaultCols: 3, defaultRows: 1 },
+  indices: { title: "Global Indices", tag: "MACRO", mnemonic: "IDX", defaultCols: 3, defaultRows: 1 },
+  commodities: { title: "Commodities Futures", tag: "XAU / OIL / AGRI", mnemonic: "CMD", defaultCols: 3, defaultRows: 1 },
+  derivatives: { title: "Derivatives & Leverage", tag: "PERPS", mnemonic: "PERP", defaultCols: 3, defaultRows: 1 },
+  onchain: { title: "Bitcoin On-Chain & Fees", tag: "MEMPOOL", mnemonic: "MEMP", defaultCols: 3, defaultRows: 1 },
+  "live-tv": { title: "Live Financial TV", tag: "YOUTUBE", mnemonic: "TV", defaultCols: 4, defaultRows: 1 },
+  "news-wire": { title: "Financial Newswires", tag: "BZ / FOOL / MW", mnemonic: "NEWS", defaultCols: 4, defaultRows: 1 },
   converter: { title: "Converter & Alerts", tag: "TOOLS", mnemonic: "CONV", defaultCols: 4, defaultRows: 1 },
 };
 
@@ -57,52 +62,66 @@ const SKIN_OPTIONS: Array<{ id: TerminalSkin; label: string; cmd: string }> = [
   { id: "crt", label: "CRT", cmd: "CRT" },
 ];
 
+const WATCHLIST_KEY = "pricebtc:terminal:watchlist:v1";
+const DEFAULT_WATCHLIST = ["NVDA", "AAPL", "MSTR", "COIN", "TSLA", "MSFT"];
+const QUICK_CHART_SYMBOLS = ["NVDA", "AAPL", "MSTR", "SPY", "GC=F", "EURUSD=X", "BTC-USD"] as const;
+
 const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = {
   full: {
     label: "Full Bento",
     panels: [
-      { id: "btc-chart", cols: 8, rows: 2 },
-      { id: "order-flow", cols: 4, rows: 1 },
-      { id: "onchain", cols: 4, rows: 1 },
-      { id: "predictions", cols: 6, rows: 2 },
-      { id: "treasuries", cols: 6, rows: 2 },
-      { id: "geopolitics", cols: 6, rows: 2 },
-      { id: "macro-gdp", cols: 6, rows: 2 },
-      { id: "security", cols: 6, rows: 2 },
-      { id: "commodities", cols: 6, rows: 2 },
-      { id: "live-tv", cols: 6, rows: 2 },
-      { id: "indices", cols: 6, rows: 1 },
-      { id: "stocks", cols: 6, rows: 1 },
-      { id: "derivatives", cols: 4, rows: 1 },
-      { id: "converter", cols: 4, rows: 1 },
+      { id: "btc-chart", cols: 6, rows: 1 },
+      { id: "symbol-chart", cols: 3, rows: 1 },
+      { id: "order-flow", cols: 3, rows: 1 },
+      { id: "heatmap", cols: 3, rows: 1 },
+      { id: "stocks", cols: 3, rows: 1 },
+      { id: "predictions", cols: 3, rows: 1 },
+      { id: "treasuries", cols: 3, rows: 1 },
+      { id: "forex", cols: 3, rows: 1 },
+      { id: "commodities", cols: 3, rows: 1 },
+      { id: "calendars", cols: 3, rows: 1 },
+      { id: "news-wire", cols: 3, rows: 1 },
+      { id: "geopolitics", cols: 3, rows: 1 },
+      { id: "security", cols: 3, rows: 1 },
+      { id: "macro-gdp", cols: 3, rows: 1 },
+      { id: "onchain", cols: 3, rows: 1 },
+    ],
+  },
+  equities: {
+    label: "Equities",
+    panels: [
+      { id: "symbol-chart", cols: 6, rows: 2 },
+      { id: "heatmap", cols: 6, rows: 1 },
+      { id: "stocks", cols: 3, rows: 1 },
+      { id: "calendars", cols: 3, rows: 1 },
+      { id: "forex", cols: 4, rows: 1 },
+      { id: "commodities", cols: 4, rows: 1 },
       { id: "news-wire", cols: 4, rows: 1 },
     ],
   },
   trader: {
     label: "Trader Desk",
     panels: [
-      { id: "btc-chart", cols: 8, rows: 2 },
-      { id: "order-flow", cols: 4, rows: 1 },
-      { id: "derivatives", cols: 4, rows: 1 },
-      { id: "predictions", cols: 6, rows: 2 },
-      { id: "treasuries", cols: 6, rows: 2 },
-      { id: "onchain", cols: 4, rows: 1 },
+      { id: "btc-chart", cols: 6, rows: 2 },
+      { id: "order-flow", cols: 3, rows: 2 },
+      { id: "derivatives", cols: 3, rows: 1 },
+      { id: "onchain", cols: 3, rows: 1 },
+      { id: "predictions", cols: 4, rows: 1 },
+      { id: "treasuries", cols: 4, rows: 1 },
       { id: "security", cols: 4, rows: 1 },
-      { id: "converter", cols: 4, rows: 1 },
     ],
   },
   macro: {
     label: "Macro & Risk",
     panels: [
       { id: "btc-chart", cols: 6, rows: 2 },
-      { id: "live-tv", cols: 6, rows: 1 },
-      { id: "indices", cols: 6, rows: 1 },
-      { id: "predictions", cols: 6, rows: 2 },
-      { id: "geopolitics", cols: 6, rows: 2 },
-      { id: "security", cols: 6, rows: 2 },
-      { id: "macro-gdp", cols: 6, rows: 2 },
-      { id: "commodities", cols: 6, rows: 2 },
-      { id: "treasuries", cols: 6, rows: 2 },
+      { id: "forex", cols: 3, rows: 1 },
+      { id: "commodities", cols: 3, rows: 1 },
+      { id: "predictions", cols: 3, rows: 1 },
+      { id: "indices", cols: 3, rows: 1 },
+      { id: "geopolitics", cols: 4, rows: 1 },
+      { id: "macro-gdp", cols: 4, rows: 1 },
+      { id: "security", cols: 4, rows: 1 },
     ],
   },
   core: {
@@ -111,9 +130,9 @@ const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = 
       { id: "btc-chart", cols: 8, rows: 2 },
       { id: "onchain", cols: 4, rows: 1 },
       { id: "derivatives", cols: 4, rows: 1 },
-      { id: "treasuries", cols: 6, rows: 2 },
-      { id: "security", cols: 6, rows: 1 },
-      { id: "converter", cols: 6, rows: 1 },
+      { id: "treasuries", cols: 4, rows: 1 },
+      { id: "security", cols: 4, rows: 1 },
+      { id: "converter", cols: 4, rows: 1 },
     ],
   },
 };
@@ -133,7 +152,7 @@ const TERMINAL_FAQ = [
   },
   {
     q: "Is this Bitcoin finance terminal really free with no account?",
-    a: "Yes. All 13 terminal panels (including Cyber/AI Threats & Hacks, Geopolitics & Trade Routes, and 190+ Countries Macro), custom drag-and-drop Bento layouts, USD/BTC/SATS quoting, presets, price alerts, and the underlying JSON endpoints (/api/terminal and /api/terminal/flow) are free with no sign-up or paywall.",
+    a: "Yes. All 15 terminal panels (including Prediction Markets, BTC Treasuries & Spot ETFs, Cyber/AI Threats & Hacks, Geopolitics & Trade Routes, and 190+ Countries Macro), custom drag-and-drop Bento layouts, USD/BTC/SATS quoting, presets, price alerts, and the underlying JSON endpoints (/api/terminal and /api/terminal/flow) are free with no sign-up or paywall.",
   },
   {
     q: "How do drag-and-drop and auto-resizing windows work?",
@@ -162,7 +181,7 @@ const REGION_FILTERS = [
   { id: "africa", label: "Africa", pattern: /Africa/i },
 ] as const;
 
-const STORAGE_KEY = "pricebtc:terminal:layout:v6";
+const STORAGE_KEY = "pricebtc:terminal:layout:v8";
 const LEGACY_SIZE_MAP: Record<string, number> = { sm: 4, md: 6, lg: 8, full: 12 };
 
 function parseSizeToken(token: string | undefined, fallbackCols: number, fallbackRows: PanelRows): { cols: number; rows: PanelRows } {
@@ -307,9 +326,51 @@ export function TerminalPage() {
   const [countryRegion, setCountryRegion] = useState<(typeof REGION_FILTERS)[number]["id"]>("all");
   const [countrySort, setCountrySort] = useState<"gdp" | "inflation" | "growth">("gdp");
   const [geoTopic, setGeoTopic] = useState<"all" | "maritime" | "geopolitics">("all");
+  const [geoView, setGeoView] = useState<"routes" | "wire">("routes");
   const [secFilter, setSecFilter] = useState<"all" | "ai-threat" | "crypto-hack" | "zero-day" | "breach">("all");
   const [pmFilter, setPmFilter] = useState<"all" | "crypto" | "macro" | "geopolitics">("all");
   const [treasuryTab, setTreasuryTab] = useState<"companies" | "etfs">("companies");
+  const [activeSymbol, setActiveSymbol] = useState<string>("NVDA");
+  const [symbolInput, setSymbolInput] = useState<string>("NVDA");
+  const [symbolRange, setSymbolRange] = useState<TerminalChartRange>("1mo");
+  const [symbolChartMode, setSymbolChartMode] = useState<"line" | "candles">("line");
+  const [heatmapFilter, setHeatmapFilter] = useState<"all" | "stocks" | "crypto" | "commodities" | "forex">("all");
+  const [stockTab, setStockTab] = useState<"watchlist" | "all" | "tech" | "crypto">("watchlist");
+  const [watchInput, setWatchInput] = useState("");
+  const [watchlist, setWatchlist] = useState<string[]>(() => {
+    if (typeof window === "undefined") return DEFAULT_WATCHLIST;
+    try {
+      const raw = localStorage.getItem(WATCHLIST_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter((s): s is string => typeof s === "string" && /^[A-Z0-9^.=/-]{1,16}$/.test(s)).slice(0, 24);
+        }
+      }
+    } catch {
+      /* Default watchlist */
+    }
+    return DEFAULT_WATCHLIST;
+  });
+  const [customQuotes, setCustomQuotes] = useState<Record<string, TerminalMarketQuote>>({});
+  const [forexFilter, setForexFilter] = useState<"all" | "major" | "latam">("all");
+  const [calendarTab, setCalendarTab] = useState<"earnings" | "ipos">("earnings");
+  const [newsSourceFilter, setNewsSourceFilter] = useState<string>("all");
+  const [expandedPanels, setExpandedPanels] = useState<Partial<Record<PanelId, boolean>>>({});
+  const toggleShowAll = useCallback((id: PanelId) => {
+    setExpandedPanels((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
+  const toggleWatch = useCallback((rawSym: string) => {
+    const sym = rawSym.trim().toUpperCase();
+    if (!/^[A-Z0-9^.=/-]{1,16}$/.test(sym)) return;
+    setWatchlist((prev) => (prev.includes(sym) ? prev.filter((s) => s !== sym) : [sym, ...prev].slice(0, 24)));
+  }, []);
+  const selectSymbol = useCallback((rawSym: string) => {
+    const sym = rawSym.trim().toUpperCase();
+    if (!/^[A-Z0-9^.=/-]{1,16}$/.test(sym)) return;
+    setActiveSymbol(sym);
+    setSymbolInput(sym);
+  }, []);
   const [tvChannel, setTvChannel] = useState<string>("bloomberg");
   const [tvActive, setTvActive] = useState(false);
   const [customTvInput, setCustomTvInput] = useState("");
@@ -321,6 +382,8 @@ export function TerminalPage() {
   const { data: terminal, loading: terminalLoading, refresh: refreshTerminal } = useTerminalData(true);
   const hasFlowPanel = panels.some((p) => p.id === "order-flow");
   const { flow } = useTerminalFlow(hasFlowPanel);
+  const hasSymbolChart = panels.some((p) => p.id === "symbol-chart");
+  const { chart: symbolChart, loading: symbolChartLoading, error: symbolChartError } = useSymbolChart(activeSymbol, symbolRange, hasSymbolChart);
 
   const computedPanels = useMemo(() => computeAutoFitLayout(panels, autoFit), [panels, autoFit]);
 
@@ -349,6 +412,47 @@ export function TerminalPage() {
       /* Storage optional */
     }
   }, [preset, autoFit, quoteUnit, skin, panels]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
+    } catch {
+      /* Storage optional */
+    }
+  }, [watchlist]);
+
+  useEffect(() => {
+    const known = new Set((terminal?.markets ?? []).flatMap((m) => [m.symbol.toUpperCase(), m.displaySymbol.toUpperCase()]));
+    const missing = watchlist.filter((sym) => !known.has(sym) && !customQuotes[sym]);
+    if (!missing.length) return;
+    const controller = new AbortController();
+    void Promise.all(
+      missing.slice(0, 6).map(async (sym) => {
+        try {
+          const res = await fetch(`/api/terminal/chart?symbol=${encodeURIComponent(sym)}&range=5d`, { signal: controller.signal });
+          if (!res.ok) return;
+          const json = (await res.json()) as { symbol: string; name: string; price: number; changePercent: number | null; currency: string };
+          if (controller.signal.aborted) return;
+          setCustomQuotes((prev) => ({
+            ...prev,
+            [sym]: {
+              symbol: json.symbol,
+              displaySymbol: sym,
+              name: json.name,
+              category: "stock",
+              price: json.price,
+              changePercent: json.changePercent,
+              currency: json.currency || "USD",
+              delayed: true,
+            },
+          }));
+        } catch {
+          /* Custom symbol optional */
+        }
+      }),
+    );
+    return () => controller.abort();
+  }, [customQuotes, terminal?.markets, watchlist]);
 
   useEffect(() => {
     if (cmdOpen) {
@@ -514,7 +618,43 @@ export function TerminalPage() {
   );
   const stocks = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "stock" && m.subCategory !== "etf"), [terminal?.markets]);
   const spotEtfs = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "stock" && m.subCategory === "etf"), [terminal?.markets]);
+  const forexPairs = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "forex"), [terminal?.markets]);
+  const filteredForex = useMemo(
+    () => (forexFilter === "all" ? forexPairs : forexPairs.filter((f) => f.subCategory === forexFilter)),
+    [forexFilter, forexPairs],
+  );
   const rates = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "rate"), [terminal?.markets]);
+  const heatmapItems = useMemo(() => {
+    const all = (terminal?.markets ?? []).filter((m) => m.category !== "rate");
+    if (heatmapFilter === "stocks") return all.filter((m) => m.category === "stock" && m.subCategory !== "etf" && m.subCategory !== "crypto");
+    if (heatmapFilter === "crypto") return all.filter((m) => m.subCategory === "crypto" || m.subCategory === "etf");
+    if (heatmapFilter === "commodities") return all.filter((m) => m.category === "commodity");
+    if (heatmapFilter === "forex") return all.filter((m) => m.category === "forex");
+    return all.filter((m) => m.category === "stock" || m.category === "commodity");
+  }, [heatmapFilter, terminal?.markets]);
+  const watchlistQuotes = useMemo(() => {
+    const map = new Map<string, TerminalMarketQuote>();
+    for (const q of terminal?.markets ?? []) {
+      map.set(q.symbol.toUpperCase(), q);
+      map.set(q.displaySymbol.toUpperCase(), q);
+    }
+    return watchlist.map((sym) => map.get(sym) ?? customQuotes[sym] ?? {
+      symbol: sym,
+      displaySymbol: sym,
+      name: sym,
+      category: "stock" as const,
+      price: Number.NaN,
+      changePercent: null,
+      currency: "USD",
+      delayed: true,
+    });
+  }, [customQuotes, terminal?.markets, watchlist]);
+  const filteredNews = useMemo(() => {
+    const all = terminal?.news ?? [];
+    if (newsSourceFilter === "all") return all;
+    if (newsSourceFilter === "crypto") return all.filter((n) => /coindesk|cointelegraph|bitcoin/i.test(n.source));
+    return all.filter((n) => n.source.toLowerCase().includes(newsSourceFilter));
+  }, [newsSourceFilter, terminal?.news]);
   const spx = indices.find((i) => i.displaySymbol === "SPX");
   const dxy = indices.find((i) => i.displaySymbol === "DXY");
   const gold = commodities.find((c) => c.displaySymbol === "XAU");
@@ -546,11 +686,21 @@ export function TerminalPage() {
         run: () => setSkin(s.id),
       })),
       { code: "FULL", label: "Preset: Full Bento (15 panels)", hint: "Layout", run: () => applyPreset("full") },
+      { code: "EQUITIES", label: "Preset: Equities, Heatmap & Calendars", hint: "Layout", run: () => applyPreset("equities") },
       { code: "TRADER", label: "Preset: Trader Desk", hint: "Layout", run: () => applyPreset("trader") },
       { code: "MACRO", label: "Preset: Macro & Risk", hint: "Layout", run: () => applyPreset("macro") },
       { code: "CORE", label: "Preset: Bitcoin Core", hint: "Layout", run: () => applyPreset("core") },
       { code: "BENTO", label: "Toggle Bento Auto-Fit ON/OFF", hint: "Layout", run: () => setAutoFit((v) => !v) },
       { code: "RESET", label: "Reset default workspace", hint: "Layout", run: () => applyPreset("full") },
+      ...(terminal?.markets ?? []).map((q) => ({
+        code: `CHART ${q.displaySymbol}`,
+        label: `Chart ${q.name} (${formatMarketNumber(q)})`,
+        hint: "Load chart",
+        run: () => {
+          selectSymbol(q.symbol);
+          jumpToPanel("symbol-chart");
+        },
+      })),
       ...(terminal?.markets ?? []).map((q) => ({
         code: `DES ${q.displaySymbol}`,
         label: `${q.name} (${formatMarketNumber(q)})`,
@@ -577,7 +727,7 @@ export function TerminalPage() {
       .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
       .slice(0, 14)
       .map((entry) => entry.item);
-  }, [applyPreset, cmdQuery, formatMarketNumber, jumpToPanel, terminal?.markets]);
+  }, [applyPreset, cmdQuery, formatMarketNumber, jumpToPanel, selectSymbol, terminal?.markets]);
 
   const chokepoints = useMemo(() => terminal?.geopolitics?.chokepoints ?? [], [terminal?.geopolitics?.chokepoints]);
   const disruptedRoutesCount = useMemo(() => chokepoints.filter((c) => c.status === "disrupted").length, [chokepoints]);
@@ -672,13 +822,25 @@ export function TerminalPage() {
     customTvEmbed ??
     `https://www.youtube-nocookie.com/embed/live_stream?channel=${selectedTv.channelId}&autoplay=1&mute=1`;
 
-  const renderPanelContent = (id: PanelId) => {
+  const totalGridRows = useMemo(
+    () => Math.max(1, ...computedPanels.map((p) => p.rowIndex + p.rows)),
+    [computedPanels],
+  );
+  const useLeadTallRow = useMemo(() => {
+    if (totalGridRows !== 4) return false;
+    const btcPanel = computedPanels.find((p) => p.id === "btc-chart");
+    return btcPanel != null && btcPanel.rowIndex === 0 && btcPanel.rows === 1;
+  }, [computedPanels, totalGridRows]);
+
+  const renderPanelContent = (id: PanelId, isExpanded: boolean, cols: number) => {
+    const showAll = Boolean(expandedPanels[id]);
+    const wideGrid = cols >= 5 || isExpanded;
     switch (id) {
       case "btc-chart":
         return (
           <>
             <div className="t-btc-head">
-              <div>
+              <div className="t-btc-head__left">
                 <div className="t-btc-price">
                   {quoteUnit === "sats" && satsPerUsd
                     ? `${satsPerUsd.toLocaleString("en-US")} sats / $1`
@@ -688,17 +850,17 @@ export function TerminalPage() {
                 </div>
                 <div className="t-btc-meta">
                   <span className={price && price.change24h >= 0 ? "is-positive" : "is-negative"}>
-                    {price ? `${formatPercent(price.change24h)} 24h` : "—"}
+                    {price ? `${formatPercent(price.change24h)}` : "—"}
                   </span>
                   {quoteUnit === "sats" ? (
                     <span>1 BTC = <strong>{price ? formatPrice(price.price, currency) : "—"}</strong></span>
                   ) : (
                     <span>
-                      1 USD = <strong>{satsPerUsd ? satsPerUsd.toLocaleString("en-US") : "—"}</strong> sats
+                      <strong>{satsPerUsd ? satsPerUsd.toLocaleString("en-US") : "—"}</strong> sats/$
                     </span>
                   )}
-                  {price?.high24h && <span>H {formatPrice(price.high24h, currency)}</span>}
-                  {price?.low24h && <span>L {formatPrice(price.low24h, currency)}</span>}
+                  {isExpanded && price?.high24h && <span>H {formatPrice(price.high24h, currency)}</span>}
+                  {isExpanded && price?.low24h && <span>L {formatPrice(price.low24h, currency)}</span>}
                 </div>
               </div>
               <CurrencyChips value={currency} onChange={setCurrency} currencies={currencies} />
@@ -717,17 +879,307 @@ export function TerminalPage() {
           </>
         );
 
+      case "symbol-chart": {
+        const watched = watchlist.includes(activeSymbol.toUpperCase());
+        const quoteMatch = (terminal?.markets ?? []).find(
+          (m) => m.symbol.toUpperCase() === activeSymbol.toUpperCase() || m.displaySymbol.toUpperCase() === activeSymbol.toUpperCase(),
+        );
+        const displayPrice = symbolChart?.price ?? quoteMatch?.price ?? null;
+        const displayChange = symbolChart?.changePercent ?? quoteMatch?.changePercent ?? null;
+        const displayCurrency = symbolChart?.currency ?? quoteMatch?.currency ?? "USD";
+        const positive = (displayChange ?? 0) >= 0;
+        return (
+          <>
+            <form
+              className="t-chart-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                selectSymbol(symbolInput);
+              }}
+            >
+              <input
+                type="text"
+                className="t-country-search"
+                aria-label="Symbol ticker"
+                placeholder="Ticker (NVDA, AAPL, EURUSD=X, GC=F…)"
+                value={symbolInput}
+                onChange={(e) => setSymbolInput(e.target.value.toUpperCase())}
+              />
+              <button type="submit" className="t-more-btn">Go</button>
+              <button
+                type="button"
+                className={`t-star-btn${watched ? " is-watched" : ""}`}
+                title={watched ? "Remove from Watchlist" : "Add to Watchlist"}
+                aria-label={watched ? `Remove ${activeSymbol} from Watchlist` : `Add ${activeSymbol} to Watchlist`}
+                onClick={() => toggleWatch(activeSymbol)}
+              >
+                {watched ? "★" : "☆"}
+              </button>
+              {quoteMatch && (
+                <button type="button" className="t-more-btn" onClick={() => setInspectedQuote(quoteMatch)}>DES</button>
+              )}
+            </form>
+            <div className="t-mini-bar">
+              <div className="t-sym-head">
+                <strong>{symbolChart?.symbol ?? activeSymbol}</strong>
+                <span className="t-sym-price">
+                  {displayPrice != null
+                    ? `${displayCurrency === "USD" ? "$" : ""}${displayPrice.toLocaleString("en-US", { minimumFractionDigits: displayPrice >= 50 ? 2 : 4, maximumFractionDigits: displayPrice >= 50 ? 2 : 4 })}`
+                    : "—"}
+                </span>
+                {displayChange != null && (
+                  <em className={positive ? "is-positive" : "is-negative"}>{formatPercent(displayChange)}</em>
+                )}
+              </div>
+              <div className="t-filter-pills" role="group" aria-label="Chart range">
+                {(["1d", "5d", "1mo", "6mo", "1y"] as const).map((r) => (
+                  <button key={r} type="button" aria-pressed={symbolRange === r} onClick={() => setSymbolRange(r)}>
+                    {r.toUpperCase()}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-pressed={symbolChartMode === "candles"}
+                  onClick={() => setSymbolChartMode((m) => (m === "line" ? "candles" : "line"))}
+                  title="Toggle Line / Candles"
+                >
+                  {symbolChartMode === "line" ? "OHLC" : "Line"}
+                </button>
+              </div>
+            </div>
+            {isExpanded && (
+              <div className="t-filter-pills" role="group" aria-label="Quick chart symbols">
+                {QUICK_CHART_SYMBOLS.map((sym) => (
+                  <button key={sym} type="button" aria-pressed={activeSymbol === sym} onClick={() => selectSymbol(sym)}>
+                    {sym.replace("=X", "").replace("=F", "")}
+                  </button>
+                ))}
+              </div>
+            )}
+            {symbolChart && symbolChart.points.length >= 2 ? (
+              <SymbolChartCanvas
+                points={symbolChart.points}
+                mode={symbolChartMode}
+                positive={positive}
+                currency={displayCurrency}
+              />
+            ) : (
+              <p className="t-muted-note">
+                {symbolChartLoading ? `Loading ${activeSymbol} chart…` : symbolChartError ?? `Enter any stock, ETF, FX, or futures symbol.`}
+              </p>
+            )}
+          </>
+        );
+      }
+
+      case "heatmap": {
+        const cap = showAll ? heatmapItems.length : isExpanded ? 18 : wideGrid ? 12 : 9;
+        const tiles = heatmapItems.slice(0, cap);
+        const heatClass = (chg: number | null) => {
+          if (chg == null) return "is-heat-flat";
+          if (chg >= 2.5) return "is-heat-up-2";
+          if (chg > 0) return "is-heat-up-1";
+          if (chg <= -2.5) return "is-heat-dn-2";
+          if (chg < 0) return "is-heat-dn-1";
+          return "is-heat-flat";
+        };
+        return (
+          <>
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Filter market heatmap">
+                {([
+                  ["all", "All"],
+                  ["stocks", "Stocks"],
+                  ["crypto", "Crypto"],
+                  ["commodities", "Cmd"],
+                  ["forex", "FX"],
+                ] as const).map(([key, label]) => (
+                  <button key={key} type="button" aria-pressed={heatmapFilter === key} onClick={() => setHeatmapFilter(key)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(heatmapItems.length > cap || showAll) && (
+                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("heatmap")}>
+                  {showAll ? "Compact" : `+${heatmapItems.length - cap}`}
+                </button>
+              )}
+            </div>
+            {tiles.length > 0 ? (
+              <div className="t-heatmap-grid">
+                {tiles.map((q) => (
+                  <button
+                    key={q.symbol}
+                    type="button"
+                    className={`t-heat-tile ${heatClass(q.changePercent)}${activeSymbol === q.symbol ? " is-selected" : ""}`}
+                    title={`${q.name} (${formatMarketNumber(q)}) — click to chart`}
+                    onClick={() => selectSymbol(q.symbol)}
+                  >
+                    <strong>{q.displaySymbol}</strong>
+                    <span>{q.changePercent == null ? "—" : formatPercent(q.changePercent)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="t-muted-note">{terminalLoading ? "Loading heatmap…" : "Market quotes syncing…"}</p>
+            )}
+          </>
+        );
+      }
+
+      case "forex": {
+        const fxCap = showAll || isExpanded || forexFilter !== "all" ? filteredForex.length : wideGrid ? 10 : 4;
+        const visibleFx = filteredForex.slice(0, fxCap);
+        return (
+          <>
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Filter forex pairs">
+                {([
+                  ["all", "All"],
+                  ["major", "Majors"],
+                  ["latam", "LatAm"],
+                ] as const).map(([key, label]) => (
+                  <button key={key} type="button" aria-pressed={forexFilter === key} onClick={() => setForexFilter(key)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(filteredForex.length > fxCap || showAll) && (
+                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("forex")}>
+                  {showAll ? "Compact" : `+${filteredForex.length - fxCap}`}
+                </button>
+              )}
+            </div>
+            <div className="t-quote-list">
+              {visibleFx.length ? visibleFx.map((q) => (
+                <button
+                  key={q.symbol}
+                  type="button"
+                  className="t-quote-row t-quote-row--btn"
+                  onClick={() => selectSymbol(q.symbol)}
+                  onDoubleClick={() => setInspectedQuote(q)}
+                  title="Click to load in Chart · Double-click for DES"
+                >
+                  <span className="t-quote-row__sym">{q.displaySymbol}</span>
+                  <span className="t-quote-row__name">{q.name}</span>
+                  <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
+                  <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
+                    {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
+                  </span>
+                </button>
+              )) : <p className="t-muted-note">{terminalLoading ? "Loading forex pairs…" : "Forex quotes unavailable"}</p>}
+            </div>
+          </>
+        );
+      }
+
+      case "calendars": {
+        const earnings = terminal?.calendars?.earnings ?? [];
+        const ipos = terminal?.calendars?.ipos ?? [];
+        const earnCap = showAll ? earnings.length : isExpanded ? 12 : 4;
+        const ipoCap = showAll ? ipos.length : isExpanded ? 12 : 4;
+        const activeLen = calendarTab === "earnings" ? earnings.length : ipos.length;
+        const activeCap = calendarTab === "earnings" ? earnCap : ipoCap;
+        return (
+          <>
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Switch calendar view">
+                <button type="button" aria-pressed={calendarTab === "earnings"} onClick={() => setCalendarTab("earnings")}>
+                  Earnings ({earnings.length})
+                </button>
+                <button type="button" aria-pressed={calendarTab === "ipos"} onClick={() => setCalendarTab("ipos")}>
+                  IPOs ({ipos.length})
+                </button>
+              </div>
+              {(activeLen > activeCap || showAll) && (
+                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("calendars")}>
+                  {showAll ? "Compact" : `+${activeLen - activeCap}`}
+                </button>
+              )}
+            </div>
+            {calendarTab === "earnings" ? (
+              earnings.length > 0 ? (
+                <div className="t-country-table">
+                  <div className="t-country-table__head t-cal-cols">
+                    <span>Ticker / Company</span>
+                    <span>Date</span>
+                    <span>Time</span>
+                    <span>EPS</span>
+                  </div>
+                  <div className="t-country-table__rows">
+                    {earnings.slice(0, earnCap).map((e) => (
+                      <button
+                        key={`${e.symbol}-${e.date}`}
+                        type="button"
+                        className="t-country-row t-cal-cols t-country-row--btn"
+                        onClick={() => selectSymbol(e.symbol)}
+                        title={`Click to chart ${e.symbol}`}
+                      >
+                        <span className="t-country-row__name">
+                          <strong style={{ color: "var(--accent)" }}>{e.symbol}</strong>
+                          <small>{e.name}</small>
+                        </span>
+                        <span className="t-country-row__num">{e.date.slice(5)}</span>
+                        <span className="t-country-row__num">{e.time}</span>
+                        <span className="t-country-row__num">{e.epsForecast ?? "—"}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="t-muted-note">{terminalLoading ? "Loading Nasdaq earnings calendar…" : "No upcoming earnings in window."}</p>
+              )
+            ) : ipos.length > 0 ? (
+              <div className="t-country-table">
+                <div className="t-country-table__head t-cal-cols">
+                  <span>IPO / Company</span>
+                  <span>Date</span>
+                  <span>Range</span>
+                  <span>Status</span>
+                </div>
+                <div className="t-country-table__rows">
+                  {ipos.slice(0, ipoCap).map((ipo, i) => (
+                    <button
+                      key={`${ipo.symbol}-${i}`}
+                      type="button"
+                      className="t-country-row t-cal-cols t-country-row--btn"
+                      onClick={() => {
+                        if (ipo.symbol !== "IPO") selectSymbol(ipo.symbol);
+                      }}
+                    >
+                      <span className="t-country-row__name">
+                        <strong style={{ color: "var(--accent)" }}>{ipo.symbol}</strong>
+                        <small>{ipo.name}</small>
+                      </span>
+                      <span className="t-country-row__num">{ipo.expectedDate}</span>
+                      <span className="t-country-row__num">{ipo.priceRange ?? "—"}</span>
+                      <span className={`t-country-row__num ${ipo.status === "priced" ? "is-positive" : "is-warn"}`}>
+                        {ipo.status.slice(0, 4).toUpperCase()}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="t-muted-note">{terminalLoading ? "Loading Nasdaq IPO calendar…" : "No IPO listings in current window."}</p>
+            )}
+          </>
+        );
+      }
+
       case "order-flow": {
         const ob = flow?.orderBook;
         const maxBid = Math.max(...(ob?.bids.map((b) => b.size) ?? [1]), 0.0001);
         const maxAsk = Math.max(...(ob?.asks.map((a) => a.size) ?? [1]), 0.0001);
+        const depthLevels = isExpanded ? 6 : 3;
+        const tapeLimit = isExpanded ? 14 : 6;
         return (
           <>
             <div className="t-premium-bar">
-              <span>Coinbase Premium</span>
+              <span>CB Premium</span>
               {flow?.coinbasePremiumUsd != null ? (
                 <strong className={flow.coinbasePremiumUsd >= 0 ? "is-positive" : "is-negative"}>
-                  {flow.coinbasePremiumUsd >= 0 ? "+" : ""}${flow.coinbasePremiumUsd.toFixed(2)} ({flow.coinbasePremiumPercent != null ? `${flow.coinbasePremiumPercent >= 0 ? "+" : ""}${flow.coinbasePremiumPercent.toFixed(3)}%` : ""})
+                  {flow.coinbasePremiumUsd >= 0 ? "+" : ""}${flow.coinbasePremiumUsd.toFixed(2)} ({flow.coinbasePremiumPercent != null ? `${flow.coinbasePremiumPercent >= 0 ? "+" : ""}${flow.coinbasePremiumPercent.toFixed(2)}%` : ""})
                 </strong>
               ) : (
                 <span className="t-muted-note">Single venue</span>
@@ -736,8 +1188,8 @@ export function TerminalPage() {
             {ob && (
               <div className="t-imbalance">
                 <div className="t-gdp-row__top">
-                  <span className="is-positive">Bids {ob.bidRatioPercent}% ({ob.bidTotalBtc} BTC)</span>
-                  <span className="is-negative">Asks {100 - ob.bidRatioPercent}% ({ob.askTotalBtc} BTC)</span>
+                  <span className="is-positive">Bids {ob.bidRatioPercent}%</span>
+                  <span className="is-negative">Asks {100 - ob.bidRatioPercent}%</span>
                 </div>
                 <div className="t-imbalance__track">
                   <div className="t-imbalance__bid" style={{ width: `${ob.bidRatioPercent}%` }} />
@@ -747,45 +1199,45 @@ export function TerminalPage() {
             )}
             <div className="t-flow-split">
               <div className="t-book-col">
-                <h4>Top Depth (Coinbase)</h4>
+                <h4>Depth</h4>
                 {ob ? (
                   <div className="t-book-rows">
-                    {ob.asks.slice(0, 6).reverse().map((a, i) => (
+                    {ob.asks.slice(0, depthLevels).reverse().map((a, i) => (
                       <div key={`a-${i}`} className="t-book-row t-book-row--ask">
                         <div className="t-book-row__fill" style={{ width: `${Math.min(100, (a.size / maxAsk) * 100)}%` }} />
-                        <span>${a.price.toLocaleString("en-US", { minimumFractionDigits: 2 })}</span>
-                        <span>{a.size.toFixed(3)}</span>
+                        <span>${a.price.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span>
+                        <span>{a.size.toFixed(2)}</span>
                       </div>
                     ))}
-                    {ob.bids.slice(0, 6).map((b, i) => (
+                    {ob.bids.slice(0, depthLevels).map((b, i) => (
                       <div key={`b-${i}`} className="t-book-row t-book-row--bid">
                         <div className="t-book-row__fill" style={{ width: `${Math.min(100, (b.size / maxBid) * 100)}%` }} />
-                        <span>${b.price.toLocaleString("en-US", { minimumFractionDigits: 2 })}</span>
-                        <span>{b.size.toFixed(3)}</span>
+                        <span>${b.price.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span>
+                        <span>{b.size.toFixed(2)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="t-muted-note">Loading live order book…</p>
+                  <p className="t-muted-note">Loading book…</p>
                 )}
               </div>
               <div className="t-tape-col">
-                <h4>Live Tape (Whales ≥ $25k)</h4>
+                <h4>Tape (≥$25k)</h4>
                 {flow?.trades?.length ? (
                   <div className="t-tape-list">
-                    {flow.trades.slice(0, 14).map((t) => (
+                    {flow.trades.slice(0, tapeLimit).map((t) => (
                       <div key={t.id} className={`t-tape-row${t.isWhale ? " is-whale" : ""}`}>
                         <span className={t.side === "buy" ? "is-positive" : "is-negative"}>
-                          {t.side === "buy" ? "BUY" : "SELL"}
+                          {t.side === "buy" ? "B" : "S"}
                         </span>
-                        <span>${t.price.toLocaleString("en-US", { maximumFractionDigits: 1 })}</span>
-                        <span>{t.size.toFixed(3)}</span>
+                        <span>${t.price.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span>
+                        <span>{t.size.toFixed(2)}</span>
                         <span>{formatCompactMoney(t.usdValue)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="t-muted-note">Loading live trades…</p>
+                  <p className="t-muted-note">Loading tape…</p>
                 )}
               </div>
             </div>
@@ -793,33 +1245,40 @@ export function TerminalPage() {
         );
       }
 
-      case "predictions":
+      case "predictions": {
+        const pmCap = showAll ? filteredPredictions.length : isExpanded ? 9 : totalGridRows >= 4 ? 2 : 3;
+        const visiblePredictions = filteredPredictions.slice(0, pmCap);
         return (
           <>
-            <div className="t-premium-bar">
-              <span>Live Prediction Odds (Polymarket)</span>
-              <strong>{predictionMarkets.length ? `${predictionMarkets.length} top 24h markets` : "Syncing…"}</strong>
-            </div>
-            <div className="t-filter-pills" role="group" aria-label="Filter prediction markets">
-              {([
-                ["all", "All"],
-                ["crypto", "Crypto"],
-                ["macro", "Macro / Fed"],
-                ["geopolitics", "Geopolitics"],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={pmFilter === key}
-                  onClick={() => setPmFilter(key)}
-                >
-                  {label}
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Filter prediction markets">
+                {([
+                  ["all", "All"],
+                  ["crypto", "Crypto"],
+                  ["macro", "Macro"],
+                  ["geopolitics", "Geo"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={pmFilter === key}
+                    onClick={() => setPmFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {filteredPredictions.length > pmCap || showAll ? (
+                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("predictions")}>
+                  {showAll ? "Compact" : `+${filteredPredictions.length - pmCap}`}
                 </button>
-              ))}
+              ) : (
+                <span className="t-mini-metric">{predictionMarkets.length} live</span>
+              )}
             </div>
-            {filteredPredictions.length > 0 ? (
+            {visiblePredictions.length > 0 ? (
               <div className="t-pm-list">
-                {filteredPredictions.map((m) => {
+                {visiblePredictions.map((m) => {
                   const tone = m.yesPercent >= 60 ? "is-positive" : m.yesPercent <= 35 ? "is-negative" : "is-warn";
                   return (
                     <a
@@ -828,6 +1287,7 @@ export function TerminalPage() {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="t-pm-card"
+                      title={m.question}
                     >
                       <div className="t-pm-card__top">
                         <strong>{m.question}</strong>
@@ -837,8 +1297,8 @@ export function TerminalPage() {
                         <i className={tone} style={{ width: `${Math.max(2, Math.min(100, m.yesPercent))}%` }} />
                       </div>
                       <div className="t-pm-card__meta">
-                        <span>24h Vol: {formatCompactMoney(m.volume24hUsd)}</span>
-                        <span>Liq: {formatCompactMoney(m.liquidityUsd)}</span>
+                        <span>Vol {formatCompactMoney(m.volume24hUsd)}</span>
+                        <span>Liq {formatCompactMoney(m.liquidityUsd)}</span>
                         <span>{m.category.toUpperCase()}</span>
                       </div>
                     </a>
@@ -847,53 +1307,73 @@ export function TerminalPage() {
               </div>
             ) : (
               <p className="t-muted-note">
-                {terminalLoading ? "Loading Polymarket live odds…" : "No active markets matching this filter right now."}
+                {terminalLoading ? "Loading Polymarket live odds…" : "No active markets matching this filter."}
               </p>
             )}
           </>
         );
+      }
 
       case "treasuries": {
         const tr = terminal?.treasuries;
+        const allCompanies = tr?.companies ?? [];
+        const companyCap = showAll ? allCompanies.length : isExpanded ? 12 : 4;
+        const visibleCompanies = allCompanies.slice(0, companyCap);
         return (
           <>
-            <div className="t-stat-grid">
-              <div className="t-stat">
-                <span>Public Companies BTC</span>
-                <strong style={{ color: "var(--accent)" }}>
-                  {tr ? `${tr.totalHoldingsBtc.toLocaleString("en-US")} BTC` : "—"}
-                </strong>
-                <small>{tr ? `${tr.percentOfSupply}% of 21M cap` : "CoinGecko Public Treasury"}</small>
+            {isExpanded && (
+              <div className="t-stat-grid">
+                <div className="t-stat">
+                  <span>Public Companies BTC</span>
+                  <strong style={{ color: "var(--accent)" }}>
+                    {tr ? `${tr.totalHoldingsBtc.toLocaleString("en-US")} BTC` : "—"}
+                  </strong>
+                  <small>{tr ? `${tr.percentOfSupply}% of 21M cap` : "CoinGecko Public Treasury"}</small>
+                </div>
+                <div className="t-stat">
+                  <span>Treasury Value ({quoteUnit.toUpperCase()})</span>
+                  <strong>{formatCompactMoney(tr?.totalValueUsd)}</strong>
+                  <small>{tr ? `${tr.companies.length} public entities tracked` : "Live BTC valuation"}</small>
+                </div>
               </div>
-              <div className="t-stat">
-                <span>Treasury Value ({quoteUnit.toUpperCase()})</span>
-                <strong>{formatCompactMoney(tr?.totalValueUsd)}</strong>
-                <small>{tr ? `${tr.companies.length} public entities tracked` : "Live BTC valuation"}</small>
+            )}
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Switch treasuries view">
+                <button type="button" aria-pressed={treasuryTab === "companies"} onClick={() => setTreasuryTab("companies")}>
+                  Corps ({allCompanies.length})
+                </button>
+                <button type="button" aria-pressed={treasuryTab === "etfs"} onClick={() => setTreasuryTab("etfs")}>
+                  ETFs ({spotEtfs.length})
+                </button>
               </div>
-            </div>
-            <div className="t-filter-pills" role="group" aria-label="Switch treasuries view">
-              <button type="button" aria-pressed={treasuryTab === "companies"} onClick={() => setTreasuryTab("companies")}>
-                Corporate Treasuries ({tr?.companies.length ?? 0})
-              </button>
-              <button type="button" aria-pressed={treasuryTab === "etfs"} onClick={() => setTreasuryTab("etfs")}>
-                US Spot BTC ETFs ({spotEtfs.length})
-              </button>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                {!isExpanded && tr && (
+                  <span className="t-mini-metric">
+                    <strong style={{ color: "var(--accent)" }}>{(tr.totalHoldingsBtc / 1e6).toFixed(2)}M</strong> BTC · {tr.percentOfSupply}%
+                  </span>
+                )}
+                {treasuryTab === "companies" && (allCompanies.length > companyCap || showAll) && (
+                  <button type="button" className="t-more-btn" onClick={() => toggleShowAll("treasuries")}>
+                    {showAll ? "Compact" : `+${allCompanies.length - companyCap}`}
+                  </button>
+                )}
+              </div>
             </div>
             {treasuryTab === "companies" ? (
-              tr?.companies.length ? (
+              visibleCompanies.length ? (
                 <div className="t-country-table">
                   <div className="t-country-table__head">
                     <span>Entity</span>
-                    <span>BTC Held</span>
+                    <span>BTC</span>
                     <span>Value</span>
                     <span>% 21M</span>
                   </div>
                   <div className="t-country-table__rows">
-                    {tr.companies.map((c) => (
+                    {visibleCompanies.map((c) => (
                       <div key={`${c.name}-${c.symbol}`} className="t-country-row">
-                        <span className="t-country-row__name">
+                        <span className="t-country-row__name" title={`${c.name} (${c.symbol})`}>
                           <strong>{c.name}</strong>
-                          <small>{c.symbol || "PUBLIC"}{c.country ? ` · ${c.country}` : ""}</small>
+                          {c.symbol && <small>{c.symbol}</small>}
                         </span>
                         <span className="t-country-row__num">{c.totalHoldingsBtc.toLocaleString("en-US")}</span>
                         <span className="t-country-row__num">{formatCompactMoney(c.currentValueUsd)}</span>
@@ -903,7 +1383,7 @@ export function TerminalPage() {
                   </div>
                 </div>
               ) : (
-                <p className="t-muted-note">{terminalLoading ? "Loading public Bitcoin treasuries…" : "Treasury feed temporarily unavailable"}</p>
+                <p className="t-muted-note">{terminalLoading ? "Loading public Bitcoin treasuries…" : "Treasury feed unavailable"}</p>
               )
             ) : (
               <div className="t-quote-list">
@@ -916,7 +1396,7 @@ export function TerminalPage() {
                       {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
                     </span>
                   </button>
-                )) : <p className="t-muted-note">{terminalLoading ? "Loading US Spot BTC ETFs…" : "ETF quotes temporarily unavailable"}</p>}
+                )) : <p className="t-muted-note">{terminalLoading ? "Loading US Spot BTC ETFs…" : "ETF quotes unavailable"}</p>}
               </div>
             )}
           </>
@@ -925,143 +1405,187 @@ export function TerminalPage() {
 
       case "indices":
         return (
-          <>
-            <div className="t-quote-list">
-              {indices.length ? indices.map((q) => (
-                <button key={q.symbol} type="button" className="t-quote-row t-quote-row--btn" onClick={() => setInspectedQuote(q)}>
-                  <span className="t-quote-row__sym">{q.displaySymbol}</span>
-                  <span className="t-quote-row__name">{q.name}</span>
-                  <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
-                  <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
-                    {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
-                  </span>
-                </button>
-              )) : <p className="t-muted-note">{terminalLoading ? "Loading global indices…" : "Indices temporarily unavailable"}</p>}
-            </div>
-            <p className="t-muted-note">Click any row for DES triple-unit breakdown · Indicative delayed public quotes.</p>
-          </>
+          <div className="t-quote-list">
+            {indices.length ? indices.map((q) => (
+              <button key={q.symbol} type="button" className="t-quote-row t-quote-row--btn" onClick={() => setInspectedQuote(q)}>
+                <span className="t-quote-row__sym">{q.displaySymbol}</span>
+                <span className="t-quote-row__name">{q.name}</span>
+                <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
+                <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
+                  {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
+                </span>
+              </button>
+            )) : <p className="t-muted-note">{terminalLoading ? "Loading global indices…" : "Indices unavailable"}</p>}
+          </div>
         );
 
-      case "geopolitics":
+      case "geopolitics": {
+        const showRoutes = isExpanded || geoView === "routes";
+        const showWire = isExpanded || geoView === "wire";
         return (
           <>
-            <div className="t-premium-bar">
-              <span>Global Maritime Chokepoints</span>
-              <strong className={disruptedRoutesCount > 0 ? "is-negative" : watchRoutesCount > 0 ? "is-warn" : "is-positive"}>
+            <div className="t-mini-bar">
+              {!isExpanded ? (
+                <div className="t-filter-pills" role="group" aria-label="Switch geopolitics view">
+                  <button type="button" aria-pressed={geoView === "routes"} onClick={() => setGeoView("routes")}>
+                    Routes ({chokepoints.length})
+                  </button>
+                  <button type="button" aria-pressed={geoView === "wire"} onClick={() => setGeoView("wire")}>
+                    Wire ({filteredGeoHeadlines.length})
+                  </button>
+                </div>
+              ) : (
+                <span className="t-mini-metric">Global Maritime Chokepoints</span>
+              )}
+              <strong className={`t-mini-metric ${disruptedRoutesCount > 0 ? "is-negative" : watchRoutesCount > 0 ? "is-warn" : "is-positive"}`}>
                 {disruptedRoutesCount > 0
-                  ? `${disruptedRoutesCount} disruption alert${disruptedRoutesCount > 1 ? "s" : ""} in live feeds`
+                  ? `${disruptedRoutesCount} DISRUPT${watchRoutesCount > 0 ? ` · ${watchRoutesCount} WATCH` : ""}`
                   : watchRoutesCount > 0
-                    ? `${watchRoutesCount} corridor${watchRoutesCount > 1 ? "s" : ""} on watch`
-                    : "No active disruption headlines"}
+                    ? `${watchRoutesCount} WATCH`
+                    : `${chokepoints.length}/${chokepoints.length} CLEAR`}
               </strong>
             </div>
-            <div className="t-chokepoint-grid" aria-label="Global maritime trade routes monitor">
-              {chokepoints.map((cp) => (
-                <article key={cp.id} className={`t-chokepoint-card is-${cp.status}`}>
-                  <div className="t-chokepoint-card__top">
-                    <strong>{cp.name}</strong>
-                    <span className={`t-status-pill is-${cp.status}`}>
-                      {cp.status === "disrupted" ? "DISRUPTION" : cp.status === "watch" ? "WATCH" : "OPEN / CLEAR"}
-                    </span>
-                  </div>
-                  <div className="t-chokepoint-card__meta">
-                    <span>{cp.region}</span>
-                    <span>{cp.shareLabel}</span>
-                  </div>
-                  <div className="t-chokepoint-card__goods">{cp.keyGoods}</div>
-                  {cp.latestHeadline ? (
-                    <a
-                      href={cp.latestHeadline.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="t-chokepoint-card__evidence"
-                    >
-                      <span>{cp.latestHeadline.title}</span>
-                      <em>{cp.latestHeadline.source}{cp.latestHeadline.publishedAt ? ` · ${formatRelativeTime(cp.latestHeadline.publishedAt)}` : ""}</em>
-                    </a>
-                  ) : (
-                    <span className="t-chokepoint-card__clear">No disruption headlines in current maritime/world RSS feeds</span>
-                  )}
-                </article>
-              ))}
-            </div>
-            <div className="t-filter-pills" role="group" aria-label="Filter geopolitical headlines">
-              {(["all", "maritime", "geopolitics"] as const).map((topic) => (
-                <button
-                  key={topic}
-                  type="button"
-                  aria-pressed={geoTopic === topic}
-                  onClick={() => setGeoTopic(topic)}
-                >
-                  {topic === "all" ? "All Wire" : topic === "maritime" ? "Maritime / Trade" : "Geopolitics"}
-                </button>
-              ))}
-            </div>
-            {filteredGeoHeadlines.length > 0 ? (
-              <div className="t-news-list t-news-list--compact">
-                {filteredGeoHeadlines.slice(0, 8).map((item, idx) => (
-                  <a key={`${item.url}-${idx}`} href={item.url} target="_blank" rel="noopener noreferrer" className="t-news-item">
-                    <strong>{item.title}</strong>
-                    <span>{item.source}{item.publishedAt ? ` · ${formatRelativeTime(item.publishedAt)}` : ""}</span>
-                  </a>
+            {showRoutes && (
+              <div className="t-chokepoint-grid" aria-label="Global maritime trade routes monitor">
+                {chokepoints.map((cp) => (
+                  <article key={cp.id} className={`t-chokepoint-card is-${cp.status}`}>
+                    <div className="t-chokepoint-card__top">
+                      <strong title={cp.name}>{cp.name.replace(/^Strait of /, "").replace(/ \/ .*$/, "")}</strong>
+                      <span className={`t-status-pill is-${cp.status}`}>
+                        {cp.status === "disrupted" ? "ALERT" : cp.status === "watch" ? "WATCH" : "OPEN"}
+                      </span>
+                    </div>
+                    {isExpanded ? (
+                      <>
+                        <div className="t-chokepoint-card__meta">
+                          <span>{cp.region}</span>
+                          <span>{cp.shareLabel}</span>
+                        </div>
+                        <div className="t-chokepoint-card__goods">{cp.keyGoods}</div>
+                        {cp.latestHeadline ? (
+                          <a
+                            href={cp.latestHeadline.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="t-chokepoint-card__evidence"
+                          >
+                            <span>{cp.latestHeadline.title}</span>
+                            <em>{cp.latestHeadline.source}{cp.latestHeadline.publishedAt ? ` · ${formatRelativeTime(cp.latestHeadline.publishedAt)}` : ""}</em>
+                          </a>
+                        ) : (
+                          <span className="t-chokepoint-card__clear">No disruption headlines in RSS feeds</span>
+                        )}
+                      </>
+                    ) : cp.latestHeadline ? (
+                      <a
+                        href={cp.latestHeadline.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="t-chokepoint-card__evidence"
+                        title={cp.latestHeadline.title}
+                      >
+                        <span>{cp.latestHeadline.title}</span>
+                      </a>
+                    ) : (
+                      <span className="t-chokepoint-card__clear">{cp.shareLabel}</span>
+                    )}
+                  </article>
                 ))}
               </div>
-            ) : (
-              <p className="t-muted-note">{terminalLoading ? "Loading maritime & geopolitical wire…" : "No headlines matching this filter right now."}</p>
+            )}
+            {showWire && (
+              <>
+                {isExpanded && (
+                  <div className="t-filter-pills" role="group" aria-label="Filter geopolitical headlines">
+                    {(["all", "maritime", "geopolitics"] as const).map((topic) => (
+                      <button
+                        key={topic}
+                        type="button"
+                        aria-pressed={geoTopic === topic}
+                        onClick={() => setGeoTopic(topic)}
+                      >
+                        {topic === "all" ? "All Wire" : topic === "maritime" ? "Maritime / Trade" : "Geopolitics"}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {filteredGeoHeadlines.length > 0 ? (
+                  <div className="t-news-list t-news-list--compact">
+                    {filteredGeoHeadlines.slice(0, isExpanded ? 8 : 3).map((item, idx) => (
+                      <a key={`${item.url}-${idx}`} href={item.url} target="_blank" rel="noopener noreferrer" className="t-news-item" title={item.title}>
+                        <strong>{item.title}</strong>
+                        <span>{item.source}{item.publishedAt ? ` · ${formatRelativeTime(item.publishedAt)}` : ""}</span>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="t-muted-note">{terminalLoading ? "Loading maritime & geopolitical wire…" : "No headlines right now."}</p>
+                )}
+              </>
             )}
           </>
         );
+      }
 
-      case "security":
+      case "security": {
+        const secCap = showAll ? filteredSecurityAlerts.length : isExpanded ? 9 : totalGridRows >= 4 ? 2 : 3;
+        const visibleAlerts = filteredSecurityAlerts.slice(0, secCap);
         return (
           <>
-            <div className="t-premium-bar">
-              <span>Live Threat Intel (CISA KEV · BleepingComputer · THN · Rekt)</span>
-              <strong className={securityCounts && securityCounts.critical > 0 ? "is-negative" : "is-positive"}>
-                {securityCounts
-                  ? `${securityCounts.critical} CRIT · ${securityCounts.aiThreat} AI · ${securityCounts.cryptoHack} HACKS`
-                  : "Syncing feeds…"}
-              </strong>
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Filter security threats by category">
+                {([
+                  ["all", "All"],
+                  ["ai-threat", "AI"],
+                  ["crypto-hack", "Hacks"],
+                  ["zero-day", "CVE"],
+                  ["breach", "Breach"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={secFilter === key}
+                    onClick={() => setSecFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                {securityCounts && (
+                  <strong className={`t-mini-metric ${securityCounts.critical > 0 ? "is-negative" : "is-positive"}`}>
+                    {securityCounts.critical}C
+                  </strong>
+                )}
+                {(filteredSecurityAlerts.length > secCap || showAll) && (
+                  <button type="button" className="t-more-btn" onClick={() => toggleShowAll("security")}>
+                    {showAll ? "Compact" : `+${filteredSecurityAlerts.length - secCap}`}
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="t-filter-pills" role="group" aria-label="Filter security threats by category">
-              {([
-                ["all", "All"],
-                ["ai-threat", "AI Threats"],
-                ["crypto-hack", "Crypto Hacks"],
-                ["zero-day", "Zero-Days / CVE"],
-                ["breach", "Breaches"],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={secFilter === key}
-                  onClick={() => setSecFilter(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {filteredSecurityAlerts.length > 0 ? (
+            {visibleAlerts.length > 0 ? (
               <div className="t-sec-list">
-                {filteredSecurityAlerts.map((alert) => (
+                {visibleAlerts.map((alert) => (
                   <a
                     key={alert.id}
                     href={alert.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`t-sec-item is-${alert.severity}`}
+                    title={alert.title}
                   >
                     <div className="t-sec-item__top">
                       <span className={`t-sec-badge is-${alert.severity}`}>
-                        {alert.severity === "critical" ? "CRITICAL" : alert.severity === "high" ? "HIGH" : "INFO"}
+                        {alert.severity === "critical" ? "CRIT" : alert.severity === "high" ? "HIGH" : "INFO"}
                       </span>
                       <span className="t-sec-cat">
                         {alert.category === "ai-threat"
-                          ? "AI THREAT"
+                          ? "AI"
                           : alert.category === "crypto-hack"
-                            ? "CRYPTO HACK"
+                            ? "HACK"
                             : alert.category === "zero-day"
-                              ? "ZERO-DAY / CVE"
+                              ? "CVE"
                               : "BREACH"}
                       </span>
                       {alert.cveId && <span className="t-sec-cve">{alert.cveId}</span>}
@@ -1075,40 +1599,51 @@ export function TerminalPage() {
               </div>
             ) : (
               <p className="t-muted-note">
-                {terminalLoading ? "Loading live cyber, AI & crypto security feeds…" : "No alerts matching this category right now."}
+                {terminalLoading ? "Loading security feeds…" : "No alerts matching this category."}
               </p>
             )}
           </>
         );
+      }
 
-      case "commodities":
+      case "commodities": {
+        const commCap = showAll || isExpanded || commodityFilter !== "all" ? filteredCommodities.length : wideGrid ? 10 : 5;
+        const visibleCommodities = filteredCommodities.slice(0, commCap);
         return (
           <>
-            {terminal?.btcInGoldOz != null && (
-              <div className="t-premium-bar">
-                <span>1 BTC in Gold (XAU)</span>
-                <strong style={{ color: "var(--accent)" }}>{terminal.btcInGoldOz.toLocaleString("en-US")} oz</strong>
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Filter commodities by category">
+                {([
+                  ["all", "All"],
+                  ["metal", "Met"],
+                  ["energy", "Enrg"],
+                  ["agriculture", "Agri"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={commodityFilter === key}
+                    onClick={() => setCommodityFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
-            )}
-            <div className="t-filter-pills" role="group" aria-label="Filter commodities by category">
-              {([
-                ["all", "All"],
-                ["metal", "Metals"],
-                ["energy", "Energy"],
-                ["agriculture", "Agri / Grains"],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={commodityFilter === key}
-                  onClick={() => setCommodityFilter(key)}
-                >
-                  {label}
-                </button>
-              ))}
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                {terminal?.btcInGoldOz != null && (
+                  <span className="t-mini-metric">
+                    <strong style={{ color: "var(--accent)" }}>{terminal.btcInGoldOz}</strong>oz XAU
+                  </span>
+                )}
+                {(filteredCommodities.length > commCap || showAll) && (
+                  <button type="button" className="t-more-btn" onClick={() => toggleShowAll("commodities")}>
+                    {showAll ? "Compact" : `+${filteredCommodities.length - commCap}`}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="t-quote-list">
-              {filteredCommodities.length ? filteredCommodities.map((q) => (
+              {visibleCommodities.length ? visibleCommodities.map((q) => (
                 <button key={q.symbol} type="button" className="t-quote-row t-quote-row--btn" onClick={() => setInspectedQuote(q)}>
                   <span className="t-quote-row__sym">{q.displaySymbol}</span>
                   <span className="t-quote-row__name">{q.name}</span>
@@ -1117,26 +1652,102 @@ export function TerminalPage() {
                     {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
                   </span>
                 </button>
-              )) : <p className="t-muted-note">{terminalLoading ? "Loading metals, energy & grains…" : "Commodities temporarily unavailable"}</p>}
+              )) : <p className="t-muted-note">{terminalLoading ? "Loading commodities…" : "Commodities unavailable"}</p>}
             </div>
           </>
         );
+      }
 
-      case "stocks":
+      case "stocks": {
+        const baseList =
+          stockTab === "watchlist"
+            ? watchlistQuotes
+            : stockTab === "tech"
+              ? stocks.filter((s) => s.subCategory === "tech")
+              : stockTab === "crypto"
+                ? stocks.filter((s) => s.subCategory === "crypto")
+                : stocks;
+        const stockCap = showAll || isExpanded ? baseList.length : wideGrid ? 8 : 4;
+        const visibleStocks = baseList.slice(0, stockCap);
         return (
-          <div className="t-quote-list">
-            {stocks.length ? stocks.map((q) => (
-              <button key={q.symbol} type="button" className="t-quote-row t-quote-row--btn" onClick={() => setInspectedQuote(q)}>
-                <span className="t-quote-row__sym">{q.displaySymbol}</span>
-                <span className="t-quote-row__name">{q.name}</span>
-                <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
-                <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
-                  {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
-                </span>
-              </button>
-            )) : <p className="t-muted-note">{terminalLoading ? "Loading stocks…" : "Equities temporarily unavailable"}</p>}
-          </div>
+          <>
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Filter stocks and watchlist">
+                {([
+                  ["watchlist", `★ (${watchlist.length})`],
+                  ["all", "All"],
+                  ["tech", "Tech"],
+                  ["crypto", "Crypto"],
+                ] as const).map(([key, label]) => (
+                  <button key={key} type="button" aria-pressed={stockTab === key} onClick={() => setStockTab(key)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(baseList.length > stockCap || showAll) && (
+                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("stocks")}>
+                  {showAll ? "Compact" : `+${baseList.length - stockCap}`}
+                </button>
+              )}
+            </div>
+            {(stockTab === "watchlist" || isExpanded) && (
+              <form
+                className="t-chart-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const sym = watchInput.trim().toUpperCase();
+                  if (/^[A-Z0-9^.=/-]{1,16}$/.test(sym)) {
+                    if (!watchlist.includes(sym)) toggleWatch(sym);
+                    selectSymbol(sym);
+                    setWatchInput("");
+                  }
+                }}
+              >
+                <input
+                  type="text"
+                  className="t-country-search"
+                  aria-label="Add stock to watchlist"
+                  placeholder="+ Follow ticker (SPY, MELI, AMD…)"
+                  value={watchInput}
+                  onChange={(e) => setWatchInput(e.target.value.toUpperCase())}
+                />
+                <button type="submit" className="t-more-btn">+ Watch</button>
+              </form>
+            )}
+            <div className="t-quote-list">
+              {visibleStocks.length ? visibleStocks.map((q) => {
+                const isStarred = watchlist.includes(q.displaySymbol.toUpperCase()) || watchlist.includes(q.symbol.toUpperCase());
+                return (
+                  <div key={q.symbol} className="t-quote-row t-quote-row--watch">
+                    <button
+                      type="button"
+                      className={`t-star-btn${isStarred ? " is-watched" : ""}`}
+                      aria-label={isStarred ? `Unwatch ${q.displaySymbol}` : `Watch ${q.displaySymbol}`}
+                      onClick={() => toggleWatch(q.displaySymbol)}
+                    >
+                      {isStarred ? "★" : "☆"}
+                    </button>
+                    <button
+                      type="button"
+                      className="t-quote-row__hit"
+                      onClick={() => selectSymbol(q.symbol)}
+                      onDoubleClick={() => setInspectedQuote(q)}
+                      title={`${q.name} — click to chart, double-click for DES`}
+                    >
+                      <span className="t-quote-row__sym">{q.displaySymbol}</span>
+                      <span className="t-quote-row__name">{q.name}</span>
+                      <span className="t-quote-row__price">{Number.isFinite(q.price) ? formatMarketNumber(q) : "…"}</span>
+                      <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
+                        {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
+                      </span>
+                    </button>
+                  </div>
+                );
+              }) : <p className="t-muted-note">{terminalLoading ? "Loading stocks…" : "Add any ticker above to follow."}</p>}
+            </div>
+          </>
         );
+      }
 
       case "derivatives": {
         const d = terminal?.derivatives;
@@ -1148,7 +1759,7 @@ export function TerminalPage() {
                 <strong className={d.fundingRate >= 0 ? "is-positive" : "is-negative"}>
                   {(d.fundingRate * 100).toFixed(4)}%
                 </strong>
-                <small>Next: {new Date(d.nextFundingTime).toISOString().slice(11, 16)} UTC</small>
+                <small>{new Date(d.nextFundingTime).toISOString().slice(11, 16)} UTC</small>
               </div>
               <div className="t-stat">
                 <span>Open Interest</span>
@@ -1165,7 +1776,7 @@ export function TerminalPage() {
               <div className="t-stat">
                 <span>Accounts L / S</span>
                 <strong>{d.longPercent != null ? `${d.longPercent}% / ${d.shortPercent}%` : "—"}</strong>
-                <small>Binance BTCUSDT perp</small>
+                <small>BTCUSDT perp</small>
               </div>
             </div>
             {d.longPercent != null && d.shortPercent != null && (
@@ -1178,89 +1789,89 @@ export function TerminalPage() {
             )}
           </>
         ) : (
-          <p className="t-muted-note">{terminalLoading ? "Loading Binance Futures…" : "Derivatives temporarily unavailable"}</p>
+          <p className="t-muted-note">{terminalLoading ? "Loading Binance Futures…" : "Derivatives unavailable"}</p>
         );
       }
 
       case "onchain": {
         const n = terminal?.network;
         return n ? (
-          <>
-            <div className="t-stat-grid">
-              <div className="t-stat">
-                <span>Block Height</span>
-                <strong>#{n.blockHeight.toLocaleString("en-US")}</strong>
-                <small>{n.supply.percentMined}% of 21M mined</small>
-              </div>
-              <div className="t-stat">
-                <span>Fastest Fee</span>
-                <strong>{n.fees.fastest} sat/vB</strong>
-                <small>
-                  {n.fees.fastestUsd != null ? `≈ $${n.fees.fastestUsd.toFixed(2)}/tx · ` : ""}
-                  30m: {n.fees.halfHour} · 1h: {n.fees.hour}
-                </small>
-              </div>
-              <div className="t-stat">
-                <span>Hashrate</span>
-                <strong>{n.hashrateEh != null ? `${n.hashrateEh} EH/s` : "—"}</strong>
-                <small>
-                  {n.difficulty ? `Diff ${n.difficulty.difficultyChange >= 0 ? "+" : ""}${n.difficulty.difficultyChange}% (${n.difficulty.progressPercent}%)` : "mempool.space"}
-                </small>
-              </div>
-              <div className="t-stat">
-                <span>Next Halving</span>
-                <strong>{n.supply.blocksToHalving.toLocaleString("en-US")} blk</strong>
-                <small>≈ {n.supply.estHalvingDays.toLocaleString("en-US")} days · #{n.supply.nextHalvingBlock.toLocaleString("en-US")}</small>
-              </div>
+          <div className="t-stat-grid">
+            <div className="t-stat">
+              <span>Block Height</span>
+              <strong>#{n.blockHeight.toLocaleString("en-US")}</strong>
+              <small>{n.supply.percentMined}% of 21M</small>
             </div>
-          </>
+            <div className="t-stat">
+              <span>Fastest Fee</span>
+              <strong>{n.fees.fastest} sat/vB</strong>
+              <small>30m:{n.fees.halfHour} · 1h:{n.fees.hour}</small>
+            </div>
+            <div className="t-stat">
+              <span>Hashrate</span>
+              <strong>{n.hashrateEh != null ? `${n.hashrateEh} EH/s` : "—"}</strong>
+              <small>
+                {n.difficulty ? `Diff ${n.difficulty.difficultyChange >= 0 ? "+" : ""}${n.difficulty.difficultyChange}%` : "mempool.space"}
+              </small>
+            </div>
+            <div className="t-stat">
+              <span>Next Halving</span>
+              <strong>{n.supply.blocksToHalving.toLocaleString("en-US")} blk</strong>
+              <small>≈ {n.supply.estHalvingDays.toLocaleString("en-US")}d</small>
+            </div>
+          </div>
         ) : (
-          <p className="t-muted-note">{terminalLoading ? "Loading mempool.space…" : "On-chain data temporarily unavailable"}</p>
+          <p className="t-muted-note">{terminalLoading ? "Loading mempool.space…" : "On-chain unavailable"}</p>
         );
       }
 
-      case "macro-gdp":
+      case "macro-gdp": {
+        const searchingCountries = countryQuery.trim().length > 0 || countryRegion !== "all";
+        const countryCap = showAll || searchingCountries ? filteredCountries.length : isExpanded ? 14 : 4;
+        const visibleCountries = filteredCountries.slice(0, countryCap);
         return (
           <>
-            <div className="t-stat-grid">
-              <div className="t-stat">
-                <span>Fear &amp; Greed</span>
-                <strong className={terminal?.sentiment ? (terminal.sentiment.value >= 55 ? "is-positive" : terminal.sentiment.value <= 40 ? "is-negative" : "") : ""}>
-                  {terminal?.sentiment ? `${terminal.sentiment.value} / 100` : "—"}
-                </strong>
-                <small>{terminal?.sentiment?.label ?? "alternative.me"}</small>
+            {isExpanded && (
+              <div className="t-stat-grid">
+                <div className="t-stat">
+                  <span>Fear &amp; Greed</span>
+                  <strong className={terminal?.sentiment ? (terminal.sentiment.value >= 55 ? "is-positive" : terminal.sentiment.value <= 40 ? "is-negative" : "") : ""}>
+                    {terminal?.sentiment ? `${terminal.sentiment.value} / 100` : "—"}
+                  </strong>
+                  <small>{terminal?.sentiment?.label ?? "alternative.me"}</small>
+                </div>
+                <div className="t-stat">
+                  <span>US Treasuries</span>
+                  <strong>{rates[0] ? `${rates[0].displaySymbol} ${rates[0].price.toFixed(2)}%` : "—"}</strong>
+                  <small>{rates[1] ? `${rates[1].displaySymbol} ${rates[1].price.toFixed(2)}%` : "Benchmark yields"}</small>
+                </div>
+                <div className="t-stat">
+                  <span>Countries Indexed</span>
+                  <strong>{allCountries.length || "—"}</strong>
+                  <small>World Bank Open Data</small>
+                </div>
+                <div className="t-stat">
+                  <span>BTC vs Nations</span>
+                  <strong style={{ color: "var(--accent)" }}>{btcNationRank ? `#${btcNationRank}` : "—"}</strong>
+                  <small>{formatCompactMoney(terminal?.btcMarketCapUsd)} live mcap</small>
+                </div>
               </div>
-              <div className="t-stat">
-                <span>US Treasuries</span>
-                <strong>{rates[0] ? `${rates[0].displaySymbol} ${rates[0].price.toFixed(2)}%` : "—"}</strong>
-                <small>{rates[1] ? `${rates[1].displaySymbol} ${rates[1].price.toFixed(2)}%` : "Benchmark yields"}</small>
-              </div>
-              <div className="t-stat">
-                <span>Countries Indexed</span>
-                <strong>{allCountries.length || "—"}</strong>
-                <small>World Bank Open Data</small>
-              </div>
-              <div className="t-stat">
-                <span>BTC vs Nations</span>
-                <strong style={{ color: "var(--accent)" }}>{btcNationRank ? `#${btcNationRank}` : "—"}</strong>
-                <small>{formatCompactMoney(terminal?.btcMarketCapUsd)} live mcap</small>
-              </div>
-            </div>
+            )}
 
             <div className="t-country-controls">
               <input
                 type="search"
                 className="t-country-search"
-                placeholder="Search any country (USA, Argentina, China, Japan…)"
+                placeholder="Search 190+ nations…"
                 aria-label="Search world economies"
                 value={countryQuery}
                 onChange={(e) => setCountryQuery(e.target.value)}
               />
               <div className="t-filter-pills" role="group" aria-label="Sort countries by indicator">
                 {([
-                  ["gdp", "GDP (PBI)"],
-                  ["inflation", "Inflation"],
-                  ["growth", "Growth"],
+                  ["gdp", "GDP"],
+                  ["inflation", "CPI"],
+                  ["growth", "Grw"],
                 ] as const).map(([key, label]) => (
                   <button
                     key={key}
@@ -1272,35 +1883,45 @@ export function TerminalPage() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="t-filter-pills" role="group" aria-label="Filter countries by region">
-              {REGION_FILTERS.map((reg) => (
-                <button
-                  key={reg.id}
-                  type="button"
-                  aria-pressed={countryRegion === reg.id}
-                  onClick={() => setCountryRegion(reg.id)}
-                >
-                  {reg.label}
+              {(filteredCountries.length > countryCap || showAll) && !searchingCountries && (
+                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("macro-gdp")}>
+                  {showAll ? "Top 4" : `All ${filteredCountries.length}`}
                 </button>
-              ))}
+              )}
             </div>
 
-            {filteredCountries.length ? (
+            {isExpanded && (
+              <div className="t-filter-pills" role="group" aria-label="Filter countries by region">
+                {REGION_FILTERS.map((reg) => (
+                  <button
+                    key={reg.id}
+                    type="button"
+                    aria-pressed={countryRegion === reg.id}
+                    onClick={() => setCountryRegion(reg.id)}
+                  >
+                    {reg.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {visibleCountries.length ? (
               <div className="t-country-table" role="region" aria-label="World Bank country macroeconomic table">
                 <div className="t-country-table__head">
-                  <span>Country ({filteredCountries.length})</span>
-                  <span>GDP (PBI)</span>
-                  <span>CPI %</span>
-                  <span>Growth</span>
+                  <span>
+                    Country ({filteredCountries.length})
+                    {!isExpanded && btcNationRank ? ` · BTC #${btcNationRank}` : ""}
+                  </span>
+                  <span>GDP</span>
+                  <span>CPI</span>
+                  <span>Grw</span>
                 </div>
                 <div className="t-country-table__rows">
-                  {filteredCountries.map((row) => (
+                  {visibleCountries.map((row) => (
                     <div key={row.code} className={`t-country-row${row.isBtc ? " is-btc" : ""}`}>
-                      <span className="t-country-row__name">
+                      <span className="t-country-row__name" title={row.country}>
                         <strong>{row.country}</strong>
-                        <small>{row.code}{row.gdpYear ? ` · ${row.gdpYear}` : ""}</small>
+                        <small>{row.code}</small>
                       </span>
                       <span className="t-country-row__num">{formatCompactMoney(row.gdpUsd)}</span>
                       <span className={`t-country-row__num${row.inflationPercent != null && row.inflationPercent >= 10 ? " is-negative" : ""}`}>
@@ -1315,11 +1936,12 @@ export function TerminalPage() {
               </div>
             ) : (
               <p className="t-muted-note">
-                {terminalLoading ? "Loading World Bank data for 190+ countries…" : "No matching countries for this filter."}
+                {terminalLoading ? "Loading World Bank data…" : "No matching countries."}
               </p>
             )}
           </>
         );
+      }
 
       case "live-tv":
         return (
@@ -1336,7 +1958,7 @@ export function TerminalPage() {
                     setTvActive(true);
                   }}
                 >
-                  {ch.label}
+                  {ch.label.replace(/ TV| News| Finance/, "")}
                 </button>
               ))}
             </div>
@@ -1352,57 +1974,87 @@ export function TerminalPage() {
                 />
               ) : (
                 <div className="t-tv-poster">
-                  <strong>{selectedTv.label} · Live Broadcast</strong>
-                  <p>Official YouTube privacy-enhanced embed loads on demand (muted by default) to keep your terminal fast.</p>
+                  <strong>{selectedTv.label} · Live</strong>
+                  <p>Official YouTube privacy-enhanced embed loads on demand (muted by default).</p>
                   <button type="button" className="t-tv-play" onClick={() => setTvActive(true)}>
-                    ▶ Watch {selectedTv.label} Live
+                    ▶ Watch Live
                   </button>
                 </div>
               )}
             </div>
-            <form
-              className="t-tv-custom"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const parsed = parseYoutubeCustom(customTvInput);
-                if (parsed) {
-                  setCustomTvEmbed(parsed);
-                  setTvActive(true);
-                }
-              }}
-            >
-              <input
-                type="text"
-                placeholder="Or paste any YouTube Live URL / video ID…"
-                aria-label="Custom YouTube Live URL"
-                value={customTvInput}
-                onChange={(e) => setCustomTvInput(e.target.value)}
-              />
-              <button type="submit" className="terminal-btn">Load</button>
-            </form>
+            {isExpanded && (
+              <form
+                className="t-tv-custom"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const parsed = parseYoutubeCustom(customTvInput);
+                  if (parsed) {
+                    setCustomTvEmbed(parsed);
+                    setTvActive(true);
+                  }
+                }}
+              >
+                <input
+                  type="text"
+                  placeholder="Or paste any YouTube Live URL / video ID…"
+                  aria-label="Custom YouTube Live URL"
+                  value={customTvInput}
+                  onChange={(e) => setCustomTvInput(e.target.value)}
+                />
+                <button type="submit" className="terminal-btn">Load</button>
+              </form>
+            )}
           </>
         );
 
-      case "news-wire":
-        return terminal?.news?.length ? (
-          <div className="t-news-list">
-            {terminal.news.map((item, idx) => (
-              <a key={`${item.url}-${idx}`} href={item.url} target="_blank" rel="noopener noreferrer" className="t-news-item">
-                <strong>{item.title}</strong>
-                <span>{item.source}{item.publishedAt ? ` · ${formatRelativeTime(item.publishedAt)}` : ""}</span>
-              </a>
-            ))}
-          </div>
-        ) : (
-          <p className="t-muted-note">{terminalLoading ? "Loading market headlines…" : "News wire temporarily unavailable"}</p>
+      case "news-wire": {
+        const newsCap = showAll ? filteredNews.length : isExpanded ? 12 : totalGridRows >= 4 ? 3 : 4;
+        const visibleNews = filteredNews.slice(0, newsCap);
+        return (
+          <>
+            <div className="t-mini-bar">
+              <div className="t-filter-pills" role="group" aria-label="Filter financial newswires">
+                {([
+                  ["all", "All"],
+                  ["benzinga", "BZ"],
+                  ["fool", "Fool"],
+                  ["marketwatch", "MW"],
+                  ["cnbc", "CNBC"],
+                  ["crypto", "Crypto"],
+                ] as const).map(([key, label]) => (
+                  <button key={key} type="button" aria-pressed={newsSourceFilter === key} onClick={() => setNewsSourceFilter(key)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(filteredNews.length > newsCap || showAll) && (
+                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("news-wire")}>
+                  {showAll ? "Compact" : `+${filteredNews.length - newsCap}`}
+                </button>
+              )}
+            </div>
+            {visibleNews.length ? (
+              <div className="t-news-list">
+                {visibleNews.map((item, idx) => (
+                  <a key={`${item.url}-${idx}`} href={item.url} target="_blank" rel="noopener noreferrer" className="t-news-item" title={item.title}>
+                    <strong>{item.title}</strong>
+                    <span>{item.source}{item.publishedAt ? ` · ${formatRelativeTime(item.publishedAt)}` : ""}</span>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="t-muted-note">{terminalLoading ? "Loading Benzinga, Motley Fool & newswires…" : "No headlines for this wire right now."}</p>
+            )}
+          </>
         );
+      }
 
       case "converter":
         return (
           <>
             <BtcConverter price={numericPrice} currency={currency} />
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-              <span className="t-muted-note">Browser price alerts trigger locally with zero account required.</span>
+            <div className="t-converter-foot">
+              <span className="t-muted-note">Local alerts</span>
               <PriceAlertControl currentPrice={numericPrice} currency={currency} />
             </div>
           </>
@@ -1411,7 +2063,11 @@ export function TerminalPage() {
   };
 
   return (
-    <div className="public-site terminal-shell" data-terminal-skin={skin}>
+    <div
+      className="public-site terminal-shell"
+      data-terminal-skin={skin}
+      data-viewport-fit={totalGridRows <= 4 && !drawerOpen ? "true" : "false"}
+    >
       <a className="skip-link" href="#terminal-grid">Skip to terminal</a>
       <SiteHeader />
 
@@ -1570,7 +2226,7 @@ export function TerminalPage() {
               onClick={() => setAutoFit((v) => !v)}
               title="Automatically pack and fit Bento panels so every row fills 100% with zero dead gaps"
             >
-              Bento Fit: {autoFit ? "ON" : "OFF"}
+              Fit: {autoFit ? "ON" : "OFF"}
             </button>
             <button
               type="button"
@@ -1581,13 +2237,13 @@ export function TerminalPage() {
               + Panels ({panels.length}/{ALL_PANEL_IDS.length})
             </button>
             <button type="button" className="terminal-btn" onClick={() => void shareLayout()}>
-              {sharedCopied ? "Layout URL copied ✓" : "Share layout"}
+              {sharedCopied ? "Copied ✓" : "Share"}
             </button>
             <button type="button" className="terminal-btn" onClick={() => applyPreset("full")}>
               Reset
             </button>
             <a className="terminal-sponsor-chip" href="/sponsors#claim">
-              Sponsor Terminal · <strong>From $10 →</strong>
+              Sponsor · <strong>$10 →</strong>
             </a>
           </div>
         </div>
@@ -1612,9 +2268,31 @@ export function TerminalPage() {
         )}
       </div>
 
+      {/* Mobile PWA Quick-Jump Panel Dock */}
+      <nav className="terminal-mobile-dock" aria-label="Jump to terminal panel">
+        {computedPanels.map((item) => {
+          const meta = PANEL_META[item.id];
+          return (
+            <button
+              key={`mob-${item.id}`}
+              type="button"
+              className={focusedPanel === item.id ? "is-active" : undefined}
+              onClick={() => jumpToPanel(item.id)}
+            >
+              {meta.mnemonic}
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Draggable Modular Auto-Fit Grid */}
       <main id="terminal-grid" className="terminal-main">
-        <div ref={gridRef} className="terminal-grid">
+        <div
+          ref={gridRef}
+          className="terminal-grid"
+          data-lead-row={useLeadTallRow ? "tall" : undefined}
+          style={{ "--bento-rows": String(Math.min(4, Math.max(2, totalGridRows))) } as CSSProperties}
+        >
           {computedPanels.map((item, idx) => {
             const meta = PANEL_META[item.id];
             const isMax = maximized === item.id;
@@ -1674,12 +2352,12 @@ export function TerminalPage() {
                     <span className="t-panel__tag">{meta.tag}</span>
                   </div>
                   <div className="t-panel__actions">
-                    <button type="button" onClick={() => nudgePanel(item.id, -1)} disabled={idx === 0} title="Move earlier" aria-label={`Move ${meta.title} up`}>↑</button>
-                    <button type="button" onClick={() => nudgePanel(item.id, 1)} disabled={idx === computedPanels.length - 1} title="Move later" aria-label={`Move ${meta.title} down`}>↓</button>
-                    <button type="button" onClick={() => cycleSize(item.id)} title="Cycle panel width (4 / 6 / 8 / 12 cols)" aria-label={`Resize width of ${meta.title}`}>
+                    <button type="button" data-desktop-only="true" onClick={() => nudgePanel(item.id, -1)} disabled={idx === 0} title="Move earlier" aria-label={`Move ${meta.title} up`}>↑</button>
+                    <button type="button" data-desktop-only="true" onClick={() => nudgePanel(item.id, 1)} disabled={idx === computedPanels.length - 1} title="Move later" aria-label={`Move ${meta.title} down`}>↓</button>
+                    <button type="button" data-desktop-only="true" onClick={() => cycleSize(item.id)} title="Cycle panel width (4 / 6 / 8 / 12 cols)" aria-label={`Resize width of ${meta.title}`}>
                       {item.effectiveCols}/12
                     </button>
-                    <button type="button" onClick={() => toggleHeight(item.id)} title="Toggle Bento height (1x normal / 2x tall)" aria-label={`Toggle height of ${meta.title}`}>
+                    <button type="button" data-desktop-only="true" onClick={() => toggleHeight(item.id)} title="Toggle Bento height (1x normal / 2x tall)" aria-label={`Toggle height of ${meta.title}`}>
                       {item.rows}H
                     </button>
                     <button type="button" onClick={() => setMaximized(isMax ? null : item.id)} title={isMax ? "Restore panel" : "Maximize panel"} aria-label={isMax ? `Restore ${meta.title}` : `Maximize ${meta.title}`}>
@@ -1691,7 +2369,7 @@ export function TerminalPage() {
                   </div>
                 </header>
                 <div className="t-panel__body">
-                  {renderPanelContent(item.id)}
+                  {renderPanelContent(item.id, item.rows === 2 || isMax, item.effectiveCols)}
                 </div>
                 {!isMax && (
                   <div
@@ -1708,28 +2386,41 @@ export function TerminalPage() {
           })}
         </div>
 
-        <section className="terminal-about" aria-labelledby="terminal-about-heading">
-          <div className="terminal-about__head">
-            <h2 id="terminal-about-heading">Free Bitcoin Bloomberg Terminal &amp; Crypto Finance Dashboard</h2>
-            <p>Drag panel headers to rearrange or drag any right edge to resize — Auto-fit keeps every row balanced with zero gaps.</p>
+        <details className="terminal-about" aria-labelledby="terminal-about-heading">
+          <summary className="terminal-about__summary">
+            <span>
+              <strong>PRICEB.TC Terminal</strong> · 15 live modules · Drag headers to reorder · Press ⌘K / ` for commands · FAQ &amp; Docs ▾
+            </span>
+            <span className="terminal-about__summary-links">
+              <a href="/bitcoin-bloomberg-terminal" onClick={(e) => e.stopPropagation()}>Guide</a>
+              <a href="/api/terminal" onClick={(e) => e.stopPropagation()}>JSON API</a>
+              <a href="/terminal.md" onClick={(e) => e.stopPropagation()}>/terminal.md</a>
+              <a href="/methodology" onClick={(e) => e.stopPropagation()}>Methodology</a>
+            </span>
+          </summary>
+          <div className="terminal-about__content">
+            <div className="terminal-about__head">
+              <h2 id="terminal-about-heading">Free Bitcoin Bloomberg Terminal &amp; Crypto Finance Dashboard</h2>
+              <p>Drag panel headers to rearrange or drag any right edge to resize — Auto-fit keeps every row balanced with zero gaps.</p>
+            </div>
+            <div className="terminal-about__faq">
+              {TERMINAL_FAQ.map((item) => (
+                <details key={item.q}>
+                  <summary>{item.q}</summary>
+                  <p>{item.a}</p>
+                </details>
+              ))}
+            </div>
+            <nav className="terminal-about__links" aria-label="Terminal resources">
+              <a href="/bitcoin-bloomberg-terminal">About this free Bitcoin Bloomberg Terminal →</a>
+              <a href="/api/terminal">Terminal JSON API</a>
+              <a href="/api/terminal/flow">Order Flow JSON</a>
+              <a href="/terminal.md">Markdown Snapshot (/terminal.md)</a>
+              <a href="/methodology">Price Methodology</a>
+              <a href="/studio">Free OBS Overlays &amp; Widgets</a>
+            </nav>
           </div>
-          <div className="terminal-about__faq">
-            {TERMINAL_FAQ.map((item) => (
-              <details key={item.q}>
-                <summary>{item.q}</summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
-          </div>
-          <nav className="terminal-about__links" aria-label="Terminal resources">
-            <a href="/bitcoin-bloomberg-terminal">About this free Bitcoin Bloomberg Terminal →</a>
-            <a href="/api/terminal">Terminal JSON API</a>
-            <a href="/api/terminal/flow">Order Flow JSON</a>
-            <a href="/terminal.md">Markdown Snapshot (/terminal.md)</a>
-            <a href="/methodology">Price Methodology</a>
-            <a href="/studio">Free OBS Overlays &amp; Widgets</a>
-          </nav>
-        </section>
+        </details>
       </main>
 
       {/* Bloomberg / Roxom TUI Keyboard-First Command Line (Ctrl+K or `) */}

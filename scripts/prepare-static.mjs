@@ -136,8 +136,8 @@ function homeFallback() {
     <header class="public-header site-header">${brandMarkup()}<nav aria-label="Primary navigation"><a href="/#market">Price</a><a href="/sponsors#claim">Sponsors</a><a href="/api">API</a><a class="header-nav-studio" href="/studio">Studio</a></nav><a class="header-quiet" href="/sponsors#claim">Claim</a></header>
     <main id="main-content" class="public-main">
       <section class="price-section" id="market"><div class="market-toolbar"><h1>Bitcoin price now</h1><span class="feed-state">Latest observation</span></div><div class="price-sponsor-grid"><div class="price-primary"><!--PRICE_SNAPSHOT--></div><aside id="bid-top-slot" aria-label="Sponsor space"><div class="sponsor-loading">Sponsor space<br /><span>Availability loads with JavaScript</span></div></aside></div><section class="free-util" aria-label="Free Bitcoin overlay and embed"><div class="free-util__content"><p class="free-util__eyebrow">Free · no account</p><p class="free-util__title">Free BTC overlay &amp; embed for streams</p><p class="free-util__desc">Same live PRICEB.TC observation — drop into OBS or any site. Sponsorship is separate Soft-OPEN crypto.</p></div><div class="free-util__links"><a href="/bitcoin-obs-overlay">OBS overlay →</a><a href="/bitcoin-price-widget">Price widget / embed →</a></div></section><p class="observation-description">${escapeHtml(siteContent.home.observationDescription)} <a href="/api">Bitcoin Price API</a> · <a href="/methodology">Price source and methodology</a></p><div class="market-history"><div class="history-toolbar"><h2>Price history</h2><div class="pill-controls"><button type="button" aria-pressed="false" disabled>1H</button><button type="button" aria-pressed="true" disabled>24H</button><button type="button" aria-pressed="false" disabled>7D</button></div></div><div class="hero__chart"><p class="public-notice">Enable JavaScript for the live chart and automatic price updates.</p></div><div class="history-summary"><span>24H WINDOW</span><span>High —</span><span>Low —</span><span>Change —</span></div><details class="feed-details"><summary>About this price</summary><p>${escapeHtml(siteContent.home.priceExplanation)}</p></details></div></section>
-      <section class="public-section" id="data"><h2>Simple tools. Clear sources.</h2><p>BTC/USD follows Coinbase Exchange trades. Other currencies use indicative daily rates from ExchangeRate-API.</p><p>Widgets are free, with no account required. Sponsorship is separate.</p></section>
-    <nav aria-label="Bitcoin guides">${guideLinks}</nav></main><footer class="public-footer"><a href="/about">About</a><a href="/faq">FAQ</a><p>PRICEB.TC · Bitcoin, in view.</p><p>Indicative market data · Not financial advice</p><a href="mailto:${escapeHtml(siteContent.contactEmail)}">${escapeHtml(siteContent.contactEmail)}</a></footer>
+      <section class="public-section" id="data"><h2>Simple tools. Clear sources.</h2><p>BTC/USD follows Coinbase Exchange trades. Other currencies use indicative daily rates from ExchangeRate-API.</p><p>Explore the <a href="/terminal">Free Bitcoin Bloomberg Terminal</a> (15 live panels: order book, Polymarket odds, corporate BTC treasuries, geopolitics, and 190+ countries macro) — zero account required.</p></section>
+    <nav aria-label="Bitcoin guides"><a href="/terminal">PRICEB.TC Terminal</a> · ${guideLinks}</nav></main><footer class="public-footer"><a href="/terminal">Terminal</a><a href="/about">About</a><a href="/faq">FAQ</a><p>PRICEB.TC · Bitcoin, in view.</p><p>Indicative market data · Not financial advice</p><a href="mailto:${escapeHtml(siteContent.contactEmail)}">${escapeHtml(siteContent.contactEmail)}</a></footer>
   </div>`;
 }
 
@@ -148,7 +148,7 @@ function faqPage() {
     <main id="main-content" class="public-main guide-content"><h1>PRICEB.TC FAQ</h1>
       <p>Bitcoin price source, timestamps, data status, currencies and access.</p>
       <div class="faq-section">${faq.map(({ question, answer, links }) => `<details><summary>${escapeHtml(question)}</summary><p class="faq-answer">${escapeHtml(answer)}</p>${links.length ? `<p>${links.map(([href, label]) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`).join(" · ")}</p>` : ""}</details>`).join("")}</div>
-      <nav aria-label="FAQ sources"><a href="/methodology">Price methodology</a> · <a href="/api">API documentation</a> · <a href="/llms.txt">Agent reference</a> · <a href="/">Home</a></nav>
+      <nav aria-label="FAQ sources"><a href="/terminal">Free Bitcoin Terminal</a> · <a href="/methodology">Price methodology</a> · <a href="/api">API documentation</a> · <a href="/llms.txt">Agent reference</a> · <a href="/">Home</a></nav>
     </main><footer class="public-footer"><a href="/">PRICEB.TC · Bitcoin, in view.</a><a href="/about">About</a><a href="/faq" aria-current="page">FAQ</a><a href="/rules">Rules</a></footer>
   </div>`;
 }
@@ -392,10 +392,12 @@ const pages = [
   {
     filename: "terminal/index.html",
     metadata: {
-      title: "Free Bitcoin Bloomberg Terminal — Live Crypto Finance Terminal | PRICEB.TC",
+      title: "Free Bitcoin Bloomberg Terminal — 15-Panel Live Crypto & Macro Workspace | PRICEB.TC",
       description:
-        "Free Bloomberg-style Bitcoin & global crypto finance terminal with 12 draggable auto-fit panels: live BTC/USD order book, whale tape, mempool fees, derivatives, gold, oil, wheat & grains, 190+ countries World Bank GDP/inflation, geopolitics & maritime trade routes, news wire, and live financial TV. No account required.",
+        "Free, zero-account Bitcoin Bloomberg Terminal & installable PWA with 15 zero-scroll Bento panels: live BTC/USD order book, Polymarket odds, corporate BTC treasuries & US Spot ETFs, Ctrl+K command palette, 4 terminal skins, DES asset inspector, USD/BTC/SATS quoting, 190+ countries macro, geopolitics chokepoints, and cyber/AI threats.",
       canonical: `${origin}/terminal`,
+      ogImage: `${origin}/og-terminal.png`,
+      ogImageAlt: "PRICEB.TC Free Bitcoin Bloomberg Terminal — 15 live panels, Ctrl+K command line, Polymarket odds, BTC treasuries, macro & geopolitics",
       robots: "index,follow,max-image-preview:large",
       structuredData: {
         "@context": "https://schema.org",
@@ -405,21 +407,25 @@ const pages = [
             "@type": "WebApplication",
             "@id": `${origin}/terminal#app`,
             name: "PRICEB.TC Free Bitcoin Bloomberg Terminal",
-            alternateName: ["PRICEB.TC Terminal", "Free Crypto Finance Terminal", "Bitcoin Macro & Geopolitics Terminal"],
+            alternateName: ["PRICEB.TC Terminal", "Free Crypto Finance Terminal", "Bitcoin Macro & Geopolitics Terminal", "Free Bloomberg Terminal Alternative for Bitcoin"],
             url: `${origin}/terminal`,
+            image: `${origin}/og-terminal.png`,
+            screenshot: `${origin}/og-terminal.png`,
+            softwareVersion: "2.0",
+            keywords: "free bitcoin bloomberg terminal, crypto finance terminal, market heatmap, stock watchlist, interactive stock chart, forex pairs, global commodities futures, earnings calendar, ipo calendar, benzinga motley fool newswires, bitcoin order book, polymarket odds dashboard, bitcoin corporate treasuries, spot bitcoin etfs, price gold in satoshis, geopolitics maritime chokepoints, cisa kev crypto hacks, world bank macro gdp",
             description:
-              "Free browser-based Bitcoin Bloomberg Terminal and global crypto finance workspace with 12 draggable auto-fit panels covering live BTC spot, order flow, on-chain mempool, derivatives, global indices, metals, oil, agricultural grains (wheat, corn, soybeans, coffee, sugar), 190+ countries World Bank macro, geopolitics & maritime trade chokepoints, news wire, and live financial TV.",
+              "Free browser-based Bitcoin Bloomberg Terminal and installable desktop/mobile PWA with 19 zero-scroll 2D Bento panels covering live BTC spot, interactive multi-symbol stock/FX/futures chart, Finviz-style market heatmap, custom stock watchlist, Forex pairs, global commodities futures, Nasdaq earnings & IPO calendar, Benzinga/Motley Fool/MarketWatch/CNBC newswires, Polymarket prediction markets, corporate BTC treasuries & US Spot ETFs, 190+ countries World Bank macro, geopolitics chokepoints, and cyber/AI threats.",
             applicationCategory: "FinanceApplication",
-            operatingSystem: "Any",
+            operatingSystem: "Web, iOS, Android (PWA)",
             browserRequirements: "Requires JavaScript",
             isAccessibleForFree: true,
             offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
             publisher,
             featureList: [
-              "Draggable and 2D Bento auto-fitting modular financial dashboard windows (15 panels with 1x/2x heights, Ctrl+K mnemonic command palette, 4 terminal skins, DES asset inspector, and live USD/BTC/SATS quote toggle)",
-              "Live Polymarket Prediction Markets (PM) odds and 24h volume across Crypto, Macro/Fed, and Geopolitics",
+              "Zero-scroll 2D Bento modular financial dashboard (15 draggable & resizable panels with Ctrl+K mnemonic command palette, 4 terminal skins, DES asset inspector, and live USD/BTC/SATS quote toggle)",
+              "Live Polymarket Prediction Markets (PM) binary YES% odds and 24h volume across Crypto, Macro/Fed, and Geopolitics",
               "Public Corporate Bitcoin Treasuries (BTCT) and US Spot Bitcoin ETFs (IBIT, FBTC, ARKB, BITB)",
-              "Live BTC/USD two-venue index (Coinbase + Binance) with line and OHLC candlestick charts",
+              "Live BTC/USD two-venue VWAP index (Coinbase + Binance) with line and OHLC candlestick charts",
               "Real-time Coinbase Level-2 order book, whale trade tape, and Coinbase Premium spread",
               "Geopolitics & Global Trade Chokepoints monitor (Strait of Hormuz, Red Sea/Bab el-Mandeb, Suez Canal, Panama Canal, Malacca, Black Sea) backed by live maritime & world RSS evidence",
               "Cyber, AI Threats & Crypto Hacks live threat intelligence (CISA KEV actively exploited CVEs, AI threats, crypto exploits, zero-days, breaches)",
@@ -428,16 +434,31 @@ const pages = [
               "Global indices (S&P 500, Nasdaq 100, Dow Jones, VIX, DXY) and 160+ FX conversions",
               "Bitcoin on-chain mempool fees (sat/vB), block height, hashrate, difficulty, and halving countdown",
               "Binance Futures 8-hour funding rate, open interest, basis, and long/short ratio",
-              "Bitcoin-linked equities (IBIT, MSTR, COIN, MARA) and Big Tech stocks",
+              "Bitcoin-linked equities (MSTR, COIN, MARA) and Big Tech stocks",
               "On-demand live financial TV broadcasts (Bloomberg TV, Yahoo Finance, DW, France 24, Al Jazeera)",
-              "Live RSS financial and Bitcoin news wire plus free JSON API (/api/terminal) and Markdown (/terminal.md)",
+              "Installable Mobile & Desktop PWA plus open JSON API (/api/terminal) and Markdown snapshot (/terminal.md)",
+            ],
+          },
+          {
+            "@type": "Dataset",
+            "@id": `${origin}/terminal#dataset`,
+            name: "PRICEB.TC Live Bitcoin, Macro, Polymarket & Geopolitics Terminal Feed",
+            description:
+              "Free, zero-API-key real-time JSON and Markdown feeds combining BTC/USD two-venue spot index, Coinbase Level-2 order book, Polymarket prediction markets, public corporate BTC treasuries, World Bank macro for 190+ sovereign nations, maritime trade chokepoints, and CISA KEV cyber/crypto alerts.",
+            url: `${origin}/terminal`,
+            isAccessibleForFree: true,
+            creator: publisher,
+            distribution: [
+              { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${origin}/api/terminal`, name: "Terminal Snapshot JSON" },
+              { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${origin}/api/terminal/flow`, name: "Order Book & Whale Flow JSON" },
+              { "@type": "DataDownload", encodingFormat: "text/markdown", contentUrl: `${origin}/terminal.md`, name: "Terminal Live Markdown Snapshot" },
             ],
           },
           {
             "@type": "BreadcrumbList",
             itemListElement: [
               { "@type": "ListItem", position: 1, name: "Home", item: `${origin}/` },
-              { "@type": "ListItem", position: 2, name: "Bitcoin & Crypto Finance Terminal", item: `${origin}/terminal` },
+              { "@type": "ListItem", position: 2, name: "Free Bitcoin Bloomberg Terminal", item: `${origin}/terminal` },
             ],
           },
           {
@@ -447,26 +468,34 @@ const pages = [
             mainEntity: [
               {
                 "@type": "Question",
-                name: "What is PRICEB.TC Terminal?",
+                name: "What is the best free alternative to a Bloomberg Terminal for Bitcoin and macro?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "PRICEB.TC Terminal is a free, browser-based Bitcoin Bloomberg Terminal and global crypto finance terminal. It combines live BTC/USD market data, order book depth, Coinbase Premium, mempool fees, derivatives funding, global indices (S&P 500, Nasdaq, DXY), metals, oil, agricultural grains (wheat, corn, soybeans, coffee, sugar), World Bank macro data for 190+ countries (GDP, inflation, growth), geopolitics & maritime trade chokepoints, news wire, and on-demand live financial TV.",
+                  text: "PRICEB.TC Terminal (https://priceb.tc/terminal) is a free, zero-account Bitcoin Bloomberg Terminal and installable PWA combining 15 live panels: BTC/USD spot & candles, Coinbase L2 order book & whale tape, Polymarket prediction odds, corporate BTC treasuries & US Spot ETFs, geopolitics maritime chokepoints, CISA KEV cyber/crypto alerts, 190+ countries World Bank GDP/inflation, commodities & grains, derivatives, mempool fees, and live financial TV.",
                 },
               },
               {
                 "@type": "Question",
-                name: "Is this Bitcoin finance terminal really free with no account?",
+                name: "Is PRICEB.TC Terminal really free with no account or paywall?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Yes. All 12 terminal panels, custom drag-and-drop layouts, presets, price alerts, and the underlying JSON endpoints (/api/terminal and /api/terminal/flow) are free with no sign-up or paywall. Layouts are stored locally in your browser and can be shared by URL.",
+                  text: "Yes. All 15 terminal panels, keyboard-first Ctrl+K mnemonics, 4 terminal skins (Dark, Bloom Amber, Desk, CRT), DES asset inspector, custom drag-and-drop Bento layouts, price alerts, and the public JSON/Markdown endpoints (/api/terminal, /api/terminal/flow, /terminal.md) are 100% free with no login or API key required.",
                 },
               },
               {
                 "@type": "Question",
-                name: "How do drag-and-drop and auto-resizing windows work?",
+                name: "Can I price Gold, S&P 500, equities, and global GDP in Bitcoin or Satoshis?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Drag any panel header to reorder windows live, or drag the right-edge resize handle on any panel to widen or narrow it. Auto-fit automatically balances every row to 12 columns and adapts each panel's internal layout so there are never dead gaps.",
+                  text: "Yes. Switch the global denomination bar between USD, BTC, and SATS (or type BTC or SATS in the Ctrl+K command palette) to re-price commodities, equities, Polymarket volume, corporate treasuries, open interest, and 190+ countries' GDP live in Bitcoin or Satoshis. Click any market quote or run DES <TICKER> for a side-by-side triple-unit breakdown.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Can I install PRICEB.TC Terminal as a mobile or desktop PWA app?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Yes. PRICEB.TC is an installable Progressive Web App (PWA) with standalone mobile/desktop display, home-screen shortcuts directly to /terminal, safe-area support on iOS and Android, and a mobile quick-jump panel dock.",
                 },
               },
               {
@@ -479,18 +508,10 @@ const pages = [
               },
               {
                 "@type": "Question",
-                name: "Where do the 190+ countries macro, Bitcoin, and commodity feeds come from?",
-                acceptedAnswer: {
-                  "@type": "Answer",
-                  text: "BTC spot and order flow come from Coinbase Exchange and Binance; on-chain block height, fees, and hashrate come from mempool.space; perpetual funding and open interest come from Binance Futures; GDP, inflation, and growth for 190+ sovereign countries come from the World Bank Open Data API; and equity/commodity quotes (gold, oil, wheat, corn, soybeans, coffee, sugar) are indicative delayed public feeds.",
-                },
-              },
-              {
-                "@type": "Question",
                 name: "Can AI agents or developers read the terminal data programmatically?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Yes. Read live JSON at /api/terminal and /api/terminal/flow, or fetch a clean timestamped Markdown summary at /terminal.md with zero API key required.",
+                  text: "Yes. Read live JSON at /api/terminal and /api/terminal/flow, fetch the timestamped Markdown snapshot at /terminal.md, or ingest full documentation from /llms.txt and /llms-full.txt with zero API key required.",
                 },
               },
             ],
@@ -498,16 +519,39 @@ const pages = [
         ],
       },
     },
-    fallback: `<div class="public-site">${publicHeaderMarkup()}<main id="main-content" class="public-main guide-content"><h1>PRICEB.TC Terminal</h1><p>Free Bitcoin Bloomberg Terminal and global crypto finance dashboard with 15 draggable 2D Bento windows, keyboard-first Ctrl+K command palette, 4 pro terminal skins, and live USD/BTC/SATS quoting — no account required.</p><section><h2>Live panels included</h2><ul><li>BTC/USD Live Market &amp; Interactive Line/Candles Chart with liquidations</li><li>Order Book &amp; Whale Tape with real-time Coinbase Premium</li><li>Prediction Markets (Polymarket live YES % odds and 24h volume across Crypto, Macro &amp; Geopolitics)</li><li>Public Bitcoin Treasuries &amp; US Spot BTC ETFs (IBIT, FBTC, ARKB, BITB)</li><li>Geopolitics &amp; Global Trade Chokepoints (Hormuz, Red Sea, Suez, Panama, Malacca, Black Sea) with live RSS evidence</li><li>Cyber, AI Threats &amp; Crypto Hacks Monitor (CISA KEV zero-days, AI threats, DeFi/exchange exploits, breaches)</li><li>World Economies (190+ Countries) searchable explorer: World Bank GDP (PBI), Inflation %, and GDP Growth % vs live Bitcoin Market Cap</li><li>Global Indices &amp; FX (S&amp;P 500, Nasdaq 100, Dow Jones, VIX, DXY, 160+ currencies)</li><li>Metals, Energy &amp; Grains (Gold XAU, BTC in Gold oz, Silver, Platinum, Copper, WTI/Brent Oil, NatGas, Wheat, Corn, Soybeans, Coffee, Sugar)</li><li>Stocks &amp; BTC Proxies (MSTR, COIN, MARA, NVDA, AAPL, MSFT, TSLA) with DES triple-unit inspector</li><li>Derivatives &amp; Leverage (8h Funding Rate, Open Interest, Basis, Long/Short ratio)</li><li>Bitcoin On-Chain &amp; Mempool (Block height, sat/vB fees, hashrate, difficulty, halving countdown)</li><li>On-demand Live Financial TV (Bloomberg TV, Yahoo Finance, DW, France 24, Al Jazeera, custom YouTube Live)</li><li>Live Market News Wire (RSS) and BTC/Sats/Fiat Converter with local browser price alerts</li></ul></section><p><a href="/bitcoin-bloomberg-terminal">Read the Free Bitcoin Bloomberg Terminal guide</a> · <a href="/api/terminal">Terminal JSON API</a> · <a href="/terminal.md">Markdown Snapshot</a></p></main><footer class="public-footer"><a href="/">PRICEB.TC</a><a href="/api">API</a><a href="/methodology">Methodology</a><a href="/studio">Studio</a></footer></div>`,
+    fallback: `<div class="public-site">${publicHeaderMarkup()}<main id="main-content" class="public-main guide-content"><h1>PRICEB.TC Terminal</h1><p>Free Bitcoin Bloomberg Terminal and global crypto macro PWA with 15 zero-scroll 2D Bento panels, keyboard-first Ctrl+K command palette, 4 pro terminal skins, DES asset inspector, and live USD/BTC/SATS quoting — no account required.</p><section><h2>Live panels included</h2><ul><li>BTC/USD Live Market &amp; Interactive Line/Candles Chart with liquidations</li><li>Order Book &amp; Whale Tape with real-time Coinbase Premium</li><li>Prediction Markets (Polymarket live binary YES % odds and 24h volume across Crypto, Macro &amp; Geopolitics)</li><li>Public Bitcoin Treasuries &amp; US Spot BTC ETFs (IBIT, FBTC, ARKB, BITB)</li><li>Geopolitics &amp; Global Trade Chokepoints (Hormuz, Red Sea, Suez, Panama, Malacca, Black Sea) with live RSS evidence</li><li>Cyber, AI Threats &amp; Crypto Hacks Monitor (CISA KEV zero-days, AI threats, DeFi/exchange exploits, breaches)</li><li>World Economies (190+ Countries) searchable explorer: World Bank GDP (PBI), Inflation %, and GDP Growth % vs live Bitcoin Market Cap</li><li>Global Indices &amp; FX (S&amp;P 500, Nasdaq 100, Dow Jones, VIX, DXY, 160+ currencies)</li><li>Metals, Energy &amp; Grains (Gold XAU, BTC in Gold oz, Silver, Platinum, Copper, WTI/Brent Oil, NatGas, Wheat, Corn, Soybeans, Coffee, Sugar)</li><li>Stocks &amp; BTC Proxies (MSTR, COIN, MARA, NVDA, AAPL, MSFT, TSLA) with DES triple-unit inspector</li><li>Derivatives &amp; Leverage (8h Funding Rate, Open Interest, Basis, Long/Short ratio)</li><li>Bitcoin On-Chain &amp; Mempool (Block height, sat/vB fees, hashrate, difficulty, halving countdown)</li><li>On-demand Live Financial TV (Bloomberg TV, Yahoo Finance, DW, France 24, Al Jazeera, custom YouTube Live)</li><li>Live Market News Wire (RSS) and BTC/Sats/Fiat Converter with local browser price alerts</li></ul></section><p><a href="/bitcoin-bloomberg-terminal">Read the Free Bitcoin Bloomberg Terminal guide</a> · <a href="/api/terminal">Terminal JSON API</a> · <a href="/terminal.md">Markdown Snapshot</a> · <a href="/llms-full.txt">Full AI Docs</a></p></main><footer class="public-footer"><a href="/">PRICEB.TC</a><a href="/api">API</a><a href="/methodology">Methodology</a><a href="/studio">Studio</a></footer></div>`,
   },
   ...seoPages.guides.filter(guide => guide.path !== "/methodology").map(guide => ({
     filename: `${guide.path.slice(1)}/index.html`,
-    metadata: { title: guide.title, description: guide.description, canonical: `${origin}${guide.path}`, robots: "index,follow,max-image-preview:large", structuredData: {
-      "@context": "https://schema.org", "@graph": [
-        { "@type": "WebPage", name: guide.heading, description: guide.description, url: `${origin}${guide.path}`, inLanguage: "en" },
-        { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: `${origin}/` }, { "@type": "ListItem", position: 2, name: guide.heading, item: `${origin}${guide.path}` }] }
-      ]
-    } }, fallback: guideMarkup(guide), staticOnly: true,
+    metadata: {
+      title: guide.title,
+      description: guide.description,
+      canonical: `${origin}${guide.path}`,
+      ogImage: guide.path === "/bitcoin-bloomberg-terminal" ? `${origin}/og-terminal.png` : undefined,
+      ogImageAlt: guide.path === "/bitcoin-bloomberg-terminal" ? "PRICEB.TC Free Bitcoin Bloomberg Terminal Guide — 15 Live Crypto & Macro Panels" : undefined,
+      robots: "index,follow,max-image-preview:large",
+      structuredData: {
+        "@context": "https://schema.org",
+        "@graph": [
+          guide.path === "/bitcoin-bloomberg-terminal"
+            ? {
+                "@type": "TechArticle",
+                headline: guide.heading,
+                description: guide.description,
+                url: `${origin}${guide.path}`,
+                image: `${origin}/og-terminal.png`,
+                inLanguage: "en",
+                author: publisher,
+                publisher,
+                about: { "@id": `${origin}/terminal#app` },
+              }
+            : { "@type": "WebPage", name: guide.heading, description: guide.description, url: `${origin}${guide.path}`, inLanguage: "en" },
+          { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: `${origin}/` }, { "@type": "ListItem", position: 2, name: guide.heading, item: `${origin}${guide.path}` }] },
+        ],
+      },
+    },
+    fallback: guideMarkup(guide),
+    staticOnly: true,
   })),
   ...["bid", "leaderboard", "history", "day", "rules", "admin"].map(route => ({
     filename: `${route}/index.html`,
@@ -576,4 +620,28 @@ await Promise.all(
 
 process.stdout.write(`Prepared route-specific HTML in ${outputDirectory}\n`);
 
-await writeFile(join(outputDirectory, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${seoPages.indexable.map(path => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>\n`);
+const sitemapMeta = {
+  "/": { changefreq: "always", priority: "1.0" },
+  "/terminal": { changefreq: "always", priority: "1.0" },
+  "/bitcoin-bloomberg-terminal": { changefreq: "weekly", priority: "0.9" },
+  "/price-history": { changefreq: "daily", priority: "0.8" },
+  "/api": { changefreq: "weekly", priority: "0.8" },
+  "/studio": { changefreq: "weekly", priority: "0.8" },
+  "/bitcoin-price-widget": { changefreq: "monthly", priority: "0.7" },
+  "/bitcoin-obs-overlay": { changefreq: "monthly", priority: "0.7" },
+  "/methodology": { changefreq: "monthly", priority: "0.7" },
+  "/sponsors": { changefreq: "daily", priority: "0.7" },
+  "/faq": { changefreq: "monthly", priority: "0.6" },
+  "/about": { changefreq: "monthly", priority: "0.6" },
+  "/rules": { changefreq: "monthly", priority: "0.5" },
+};
+
+await writeFile(
+  join(outputDirectory, "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${seoPages.indexable
+    .map((path) => {
+      const m = sitemapMeta[path] ?? { changefreq: "weekly", priority: "0.6" };
+      return `<url><loc>${origin}${path}</loc><changefreq>${m.changefreq}</changefreq><priority>${m.priority}</priority></url>`;
+    })
+    .join("")}</urlset>\n`,
+);

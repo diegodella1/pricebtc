@@ -109,33 +109,33 @@
     },
     {
       "path": "/bitcoin-bloomberg-terminal",
-      "title": "Free Bitcoin Bloomberg Terminal & Crypto Finance Terminal | PRICEB.TC",
-      "heading": "Free Bitcoin Bloomberg Terminal — Live Crypto, Macro & Geopolitics Workspace",
-      "description": "Use PRICEB.TC Terminal as a free, zero-account Bitcoin Bloomberg Terminal alternative: 12 draggable auto-fit panels for live BTC/USD order book, whale tape, mempool fees, derivatives, gold, oil, wheat & grains, 190+ countries World Bank GDP/inflation, geopolitics & maritime trade routes, news wire, and live financial TV.",
+      "title": "Free Bitcoin Bloomberg Terminal & Crypto Macro Dashboard | PRICEB.TC",
+      "heading": "Free Bitcoin Bloomberg Terminal — 15-Panel Crypto, Macro, Polymarket & Geopolitics Workspace",
+      "description": "Use PRICEB.TC Terminal as a free, zero-account Bitcoin Bloomberg Terminal alternative and installable PWA: 15 zero-scroll Bento panels with Ctrl+K command palette, Polymarket odds, corporate BTC treasuries & US Spot ETFs, live order book, 190+ countries macro, geopolitics chokepoints, cyber/AI security, and USD/BTC/SATS quoting.",
       "sections": [
         [
-          "A free crypto finance terminal with no account or paywall",
-          "Traditional institutional market terminals cost tens of thousands of dollars per year. PRICEB.TC Terminal (/terminal) brings essential live Bitcoin, global macro for 190+ sovereign countries, agricultural & energy commodities, and maritime trade route monitoring into a fast, free browser workspace with zero sign-up, zero popups, and direct public JSON endpoints."
+          "A free crypto finance terminal with no account, paywall, or install friction",
+          "Traditional institutional market terminals cost $20,000+ per year. PRICEB.TC Terminal (/terminal) brings essential live Bitcoin, Polymarket prediction markets, public corporate Bitcoin treasuries, US Spot BTC ETFs, global macro for 190+ sovereign countries, commodities, and maritime trade route monitoring into a fast, zero-scroll browser workspace and installable desktop/mobile PWA with zero sign-up and open JSON endpoints."
         ],
         [
-          "Keyboard-first Ctrl+K command palette, terminal skins & 2D Bento grid",
-          "Press Ctrl+K (or `) from anywhere inside /terminal to run Bloomberg-style mnemonics (BTCX, PM, BTCT, GEO, SEC, GDP, SATS, BLOOM, DES XAU). Drag any panel header to reorder live, drag right edges to resize width, toggle 1H/2H Bento heights so 2x panels pack flush beside stacked 1x panels, switch between 4 pro skins (Dark, Bloom Amber, DeskPro, CRT), or click any ticker for an instant DES triple-unit USD/BTC/SATS inspector."
+          "Keyboard-first Ctrl+K command palette, 4 terminal skins & zero-scroll 2D Bento grid",
+          "Press Ctrl+K (or `) from anywhere inside /terminal to run Bloomberg-style mnemonics (BTCX, FLOW, PM, BTCT, GEO, SEC, GDP, CMD, SATS, BLOOM, DES XAU). All 4 default presets (Full Bento, Trader Desk, Macro & Risk, Bitcoin Core) auto-fit cleanly inside a single desktop viewport with zero vertical scroll, drag-and-drop reordering, edge resizing, 1H/2H heights, 4 pro skins (Dark, Bloom Amber, Desk, CRT), and a clickable DES triple-unit USD/BTC/SATS asset inspector."
         ],
         [
-          "Geopolitics, trade chokepoints & cyber/AI security intelligence",
-          "Track 6 strategic global trade corridors (Strait of Hormuz, Bab el-Mandeb/Red Sea, Suez Canal, Panama Canal, Strait of Malacca, Black Sea) evaluated strictly from live maritime & world RSS feeds, alongside a dedicated Cyber, AI Threats & Crypto Hacks monitor combining CISA KEV actively exploited CVEs, BleepingComputer, The Hacker News, Cointelegraph Hacks, and Rekt News—all quotable in USD, BTC, or Satoshis."
+          "Polymarket Prediction Markets, Corporate BTC Treasuries & US Spot Bitcoin ETFs",
+          "Track top-volume binary Polymarket prediction odds (YES % bars, 24h volume, and liquidity across Crypto, Macro/Fed, and Geopolitics) right beside public corporate Bitcoin treasuries (live % of the 21M cap and real-time BTC/USD valuation from CoinGecko Public Treasury API) and US Spot Bitcoin ETFs (IBIT, FBTC, ARKB, BITB)."
         ],
         [
-          "World Economies (190+ countries), commodities & grains",
-          "Search and filter 190+ sovereign economies from the World Bank Open Data API by GDP (PBI), inflation %, and GDP growth %—with Bitcoin's live market cap ranked directly alongside nations. Track S&P 500, Nasdaq 100, Dow Jones, VIX, DXY, US Treasuries, Gold (XAU + BTC in Gold oz), Silver, Platinum, Copper, WTI/Brent Oil, NatGas, and agricultural commodities (Wheat, Corn, Soybeans, Coffee, Sugar)."
+          "Geopolitics, maritime trade chokepoints & cyber/AI security intelligence",
+          "Monitor 6 strategic global trade corridors (Strait of Hormuz, Bab el-Mandeb/Red Sea, Suez Canal, Panama Canal, Strait of Malacca, Black Sea) evaluated strictly from live maritime & world RSS feeds, alongside a dedicated Cyber, AI Threats & Crypto Hacks monitor combining CISA KEV actively exploited CVEs, BleepingComputer, The Hacker News, Cointelegraph Hacks, and Rekt News—all quotable in USD, BTC, or Satoshis."
         ],
         [
-          "Live Bitcoin spot, order book, mempool, derivatives & live TV",
-          "Follow BTC/USD via our two-venue index (Coinbase + Binance) with OHLC candles, Coinbase Level-2 depth, Coinbase Premium, whale tape, mempool.space fees & halving countdown, Binance Futures funding & open interest, Fear & Greed sentiment, RSS news wire, and on-demand official YouTube live financial TV (Bloomberg TV, Yahoo Finance, DW, France 24, Al Jazeera)."
+          "World Economies (190+ countries), commodities, grains & live Bitcoin order flow",
+          "Search and filter 190+ sovereign economies from the World Bank Open Data API by GDP (PBI), inflation %, and GDP growth %—with Bitcoin's live market cap ranked directly alongside nations. Follow BTC/USD via our two-venue VWAP index (Coinbase + Binance) with OHLC candles, Coinbase Level-2 depth, Coinbase Premium, whale tape, mempool.space fees & halving countdown, Binance Futures funding & open interest, Gold (XAU + BTC in Gold oz), Oil, Wheat/Corn/Soybeans/Coffee/Sugar, RSS news wire, and live financial TV."
         ],
         [
-          "Open JSON API and Markdown snapshot for developers and AI agents",
-          "Software agents and developers can query the same live terminal data without an API key via GET /api/terminal, GET /api/terminal/flow, or the human- and LLM-readable Markdown snapshot at /terminal.md. Market quotes for traditional equities and commodities are indicative delayed public data and are not financial advice."
+          "Installable Mobile & Desktop PWA plus Open JSON API & Markdown for AI agents",
+          "Install PRICEB.TC directly to your phone or desktop home screen as a standalone PWA with quick-jump mobile navigation and app shortcuts. Developers and AI agents can query the exact same live terminal data without an API key via GET /api/terminal, GET /api/terminal/flow, or GET /terminal.md (plus /llms.txt and /llms-full.txt). Market quotes for traditional equities and commodities are indicative delayed public data and are not financial advice."
         ]
       ]
     }
