@@ -7,8 +7,10 @@ import {
   parseNasdaqEarnings,
   parseNasdaqIpos,
   parseRssHeadlines,
+  parseYoutubeLiveHtml,
   TerminalService,
 } from "../src/server/services/terminal-service.js";
+import { TERMINAL_TV_CHANNELS } from "../src/shared/terminal-contracts.js";
 
 describe("TerminalService helpers", () => {
   it("estimates deterministic circulating BTC supply from block height", () => {
@@ -330,5 +332,85 @@ describe("TerminalService helpers", () => {
     expect(flow.orderBook?.spreadUsd).toBe(10);
     expect(flow.trades[0]?.side).toBe("buy");
     expect(flow.trades[0]?.isWhale).toBe(true);
+  });
+
+  it("parses active YouTube Live videoId and falls back cleanly when offline or unembeddable", () => {
+    const bloomberg = TERMINAL_TV_CHANNELS[0];
+    const liveHtml = `
+      <html><head>
+        <title>Bloomberg This Weekend &amp; Markets - YouTube</title>
+        <link rel="canonical" href="https://www.youtube.com/watch?v=cJTceLgZSyU">
+      </head><body>
+        "playabilityStatus":{"status":"OK","playableInEmbed":true},"isLive":true
+      </body></html>
+    `;
+    const parsed = parseYoutubeLiveHtml(liveHtml, bloomberg, "2026-12-26T12:00:00Z");
+    expect(parsed.videoId).toBe("cJTceLgZSyU");
+    expect(parsed.embedUrl).toBe("https://www.youtube-nocookie.com/embed/cJTceLgZSyU?autoplay=1&mute=1");
+    expect(parsed.watchUrl).toBe("https://www.youtube.com/watch?v=cJTceLgZSyU");
+    expect(parsed.title).toBe("Bloomberg This Weekend & Markets");
+    expect(parsed.isLive).toBe(true);
+    expect(parsed.playableInEmbed).toBe(true);
+
+    const offlineHtml = `
+      <html><head>
+        <title>Bloomberg Television - YouTube</title>
+        <link rel="canonical" href="https://www.youtube.com/channel/UCIALMKvObZNtJ6AmdCLP7Lg">
+      </head><body></body></html>
+    `;
+    const offline = parseYoutubeLiveHtml(offlineHtml, bloomberg, "2026-12-26T12:00:00Z");
+    expect(offline.videoId).toBeNull();
+    expect(offline.embedUrl).toContain("live_stream?channel=UCIALMKvObZNtJ6AmdCLP7Lg");
+    expect(offline.isLive).toBe(false);
+
+    const unembeddableHtml = `
+      <html><head>
+        <link rel="canonical" href="https://www.youtube.com/watch?v=abcDEF12345">
+      </head><body>"playabilityStatus":{"status":"OK","playableInEmbed":false},"isLive":true</body></html>
+    `;
+    const blocked = parseYoutubeLiveHtml(unembeddableHtml, bloomberg, "2026-12-26T12:00:00Z");
+    expect(blocked.videoId).toBeNull();
+    expect(blocked.playableInEmbed).toBe(false);
+    expect(blocked.watchUrl).toBe("https://www.youtube.com/watch?v=abcDEF12345");
+  });
+
+  it("resolves, caches, refreshes, and allowlists Live TV channels in TerminalService", async () => {
+    let clock = 1_766_750_000_000;
+    let callCount = 0;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/channel/UCIALMKvObZNtJ6AmdCLP7Lg/live")) {
+        callCount += 1;
+        const vid = callCount === 1 ? "cJTceLgZSyU" : "nEWvIdEo987";
+        return new Response(
+          `<title>Bloomberg Live #${callCount} - YouTube</title><link rel="canonical" href="https://www.youtube.com/watch?v=${vid}">"playabilityStatus":{"status":"OK","playableInEmbed":true},"isLive":true`,
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const service = new TerminalService({ fetcher: fetcher as typeof fetch, now: () => clock });
+    expect(await service.resolveTvStream("https://evil.example/ssrf")).toBeNull();
+
+    const first = await service.resolveTvStream("bloomberg");
+    expect(first?.videoId).toBe("cJTceLgZSyU");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Cached within TTL
+    const cached = await service.resolveTvStream("bloomberg");
+    expect(cached?.videoId).toBe("cJTceLgZSyU");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Cooldown prevents spamming YouTube within 15s even with forceRefresh
+    const throttled = await service.resolveTvStream("bloomberg", true);
+    expect(throttled?.videoId).toBe("cJTceLgZSyU");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // After 20s, forceRefresh picks up the rotated broadcast videoId
+    clock += 20_000;
+    const rotated = await service.resolveTvStream("bloomberg", true);
+    expect(rotated?.videoId).toBe("nEWvIdEo987");
+    expect(rotated?.embedUrl).toBe("https://www.youtube-nocookie.com/embed/nEWvIdEo987?autoplay=1&mute=1");
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

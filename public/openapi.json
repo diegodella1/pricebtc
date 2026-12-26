@@ -72,6 +72,35 @@
         }
       }
     },
+    "/api/terminal/tv": {
+      "get": {
+        "operationId": "resolveTerminalTvStream",
+        "summary": "Resolve active YouTube Live videoId and privacy-enhanced embed URL for financial TV channels",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "description": "Channel key (bloomberg, yahoo, dw, france24, aljazeera)",
+            "schema": { "type": "string", "enum": ["bloomberg", "yahoo", "dw", "france24", "aljazeera"], "default": "bloomberg" }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to force re-resolving a rotated live stream",
+            "schema": { "type": "string", "enum": ["0", "1"], "default": "0" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolved YouTube Live stream metadata and embed URL",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "400": { "description": "Unsupported TV channel" }
+        }
+      }
+    },
     "/terminal.md": {
       "get": {
         "operationId": "getTerminalMarkdown",

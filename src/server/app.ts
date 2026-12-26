@@ -255,6 +255,18 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     return chart;
   });
 
+  app.get("/api/terminal/tv", async (request, reply) => {
+    const query = request.query as { channel?: string; refresh?: string };
+    const channel = typeof query.channel === "string" ? query.channel.trim() : "bloomberg";
+    const forceRefresh = query.refresh === "1" || query.refresh === "true";
+    const stream = await terminalService.resolveTvStream(channel, forceRefresh);
+    if (!stream) {
+      return reply.code(400).send({ code: "INVALID_CHANNEL", message: "Unsupported TV channel" });
+    }
+    reply.header("Cache-Control", forceRefresh ? "no-store" : "public, max-age=60");
+    return stream;
+  });
+
   app.get("/terminal.md", async (_request, reply) => {
     const [observation, snap] = await Promise.all([
       Promise.resolve(readObservation(options, "USD")),

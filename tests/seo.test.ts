@@ -54,6 +54,7 @@ async function frontend(snapshot: MarketSnapshot | null, state: "live" | "degrad
       }),
       getFlow: async () => ({ updatedAt: new Date().toISOString(), source: "coinbase", coinbasePremiumUsd: null, coinbasePremiumPercent: null, orderBook: null, trades: [] }),
       getSymbolChart: async () => null,
+      resolveTvStream: async () => null,
     } as never,
     logger: false,
   });

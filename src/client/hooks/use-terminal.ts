@@ -5,6 +5,7 @@ import type {
   TerminalFlowSnapshot,
   TerminalSnapshot,
   TerminalSymbolChart,
+  TerminalTvStream,
 } from "../../shared/terminal-contracts.js";
 
 export function useTerminalData(enabled = true) {
@@ -115,4 +116,59 @@ export function useSymbolChart(symbol: string, range: TerminalChartRange, enable
   }, [enabled, range, symbol]);
 
   return { chart, loading, error };
+}
+
+export function useTerminalTv(channel: string, enabled = true) {
+  const [stream, setStream] = useState<TerminalTvStream | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async (targetChannel: string, forceRefresh = false, signal?: AbortSignal) => {
+    if (!targetChannel || IS_STATIC_BUILD) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({ channel: targetChannel });
+      if (forceRefresh) qs.set("refresh", "1");
+      const res = await fetch(`/api/terminal/tv?${qs.toString()}`, { signal });
+      if (!res.ok) return;
+      const next = (await res.json()) as TerminalTvStream;
+      if (!signal?.aborted) {
+        setStream((prev) =>
+          prev &&
+          prev.id === next.id &&
+          prev.embedUrl === next.embedUrl &&
+          prev.title === next.title &&
+          prev.isLive === next.isLive
+            ? prev
+            : next,
+        );
+      }
+    } catch {
+      /* Keep fallback stream URL if resolver temporarily fails */
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || !channel || IS_STATIC_BUILD) {
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    void load(channel, false, controller.signal);
+    const timer = window.setInterval(() => void load(channel, false, controller.signal), 600_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [channel, enabled, load]);
+
+  const refresh = useCallback(() => {
+    void load(channel, true);
+  }, [channel, load]);
+
+  return { stream, loading, refresh };
 }
