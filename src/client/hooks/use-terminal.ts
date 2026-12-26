@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { IS_STATIC_BUILD } from "../lib/api.js";
-import type { TerminalFlowSnapshot, TerminalSnapshot } from "../../shared/terminal-contracts.js";
+import type {
+  TerminalChartRange,
+  TerminalFlowSnapshot,
+  TerminalSnapshot,
+  TerminalSymbolChart,
+} from "../../shared/terminal-contracts.js";
 
 export function useTerminalData(enabled = true) {
   const [data, setData] = useState<TerminalSnapshot | null>(null);
@@ -71,4 +76,43 @@ export function useTerminalFlow(enabled = true) {
   }, [enabled]);
 
   return { flow, loading };
+}
+
+export function useSymbolChart(symbol: string, range: TerminalChartRange, enabled = true) {
+  const [chart, setChart] = useState<TerminalSymbolChart | null>(null);
+  const [loading, setLoading] = useState(enabled);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!enabled || !symbol || IS_STATIC_BUILD) {
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    const load = async () => {
+      try {
+        const res = await fetch(
+          `/api/terminal/chart?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(range)}`,
+          { signal: controller.signal },
+        );
+        if (!res.ok) throw new Error(`No chart for ${symbol}`);
+        const json = (await res.json()) as TerminalSymbolChart;
+        if (!controller.signal.aborted) {
+          setChart(json);
+          setError(null);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : "Chart unavailable");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [enabled, range, symbol]);
+
+  return { chart, loading, error };
 }

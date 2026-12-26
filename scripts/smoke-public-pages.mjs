@@ -161,12 +161,26 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
         await expect(page.getByRole('button', { name: /\+ Panels/i })).toBeVisible();
         await expect(page.locator('#panel-predictions')).toBeVisible();
         await expect(page.locator('#panel-treasuries')).toBeVisible();
+        await expect(page.locator('#panel-heatmap')).toBeVisible();
+        await expect(page.locator('#panel-symbol-chart')).toBeVisible();
+        await expect(page.locator('#panel-forex')).toBeVisible();
+        await expect(page.locator('#panel-calendars')).toBeVisible();
         await page.locator('.terminal-cmd-trigger').click();
         const cmdDialog = page.getByRole('dialog', { name: /Terminal command palette/i });
         await expect(cmdDialog).toBeVisible();
         await cmdDialog.locator('.t-cmd-input').fill('BLOOM');
         await cmdDialog.locator('.t-cmd-input').press('Enter');
         await expect(page.locator('.terminal-shell')).toHaveAttribute('data-terminal-skin', 'bloom');
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(page.locator('.terminal-mobile-dock')).toBeVisible();
+        await expect.poll(() => page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth), {
+          message: "Terminal mobile horizontal overflow at 390px",
+        }).toBeLessThanOrEqual(1);
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        for (const pwaPath of ["/site.webmanifest", "/sw.js", "/icon-192.png", "/apple-touch-icon.png", "/og-terminal.png", "/llms-full.txt"]) {
+          const assetRes = await page.request.get(`${base}${pwaPath}`);
+          assert.equal(assetRes.status(), 200, `PWA/SEO asset ${pwaPath} status`);
+        }
       }
       console.log(`Browser OK: ${path} — ${await title.textContent()}`);
     }

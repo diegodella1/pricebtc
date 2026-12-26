@@ -28,3 +28,17 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+if (
+  import.meta.env.PROD &&
+  typeof window !== "undefined" &&
+  "serviceWorker" in navigator &&
+  window.location.pathname !== "/embed" &&
+  window.location.pathname !== "/overlay"
+) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+      /* Service worker registration is optional */
+    });
+  });
+}

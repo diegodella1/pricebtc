@@ -2,9 +2,13 @@ import type { TerminalMarketQuote } from "../../shared/terminal-contracts.js";
 
 export type PanelId =
   | "btc-chart"
+  | "symbol-chart"
+  | "heatmap"
   | "order-flow"
   | "predictions"
   | "treasuries"
+  | "calendars"
+  | "forex"
   | "geopolitics"
   | "security"
   | "indices"
@@ -287,6 +291,13 @@ export function formatMarketQuoteInUnit(
   btcPriceUsd: number | null,
 ): string {
   if (quote.category === "rate") return `${quote.price.toFixed(2)}%`;
+  if (quote.category === "forex") {
+    const decimals = quote.price >= 50 ? 2 : 4;
+    return quote.price.toLocaleString("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+  }
 
   const canConvert = (quote.currency === "USD" || quote.currency === "USX") && btcPriceUsd != null && btcPriceUsd > 0;
   if (unit !== "usd" && canConvert) {

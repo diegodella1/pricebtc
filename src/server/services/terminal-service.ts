@@ -4,12 +4,17 @@ import { join } from "node:path";
 import type { MarketSnapshot, VenueSource } from "../../shared/contracts.js";
 import type {
   BtcTreasuryCompany,
+  EarningsCalendarItem,
+  IpoCalendarItem,
   OrderBookLevel,
   PredictionCategory,
   PredictionMarketItem,
   SecurityCategory,
   SecuritySeverity,
   TapeTrade,
+  TerminalCalendarsData,
+  TerminalChartPoint,
+  TerminalChartRange,
   TerminalCountryMacro,
   TerminalDerivativesData,
   TerminalFlowSnapshot,
@@ -23,6 +28,7 @@ import type {
   TerminalSecurityData,
   TerminalSentimentData,
   TerminalSnapshot,
+  TerminalSymbolChart,
   TerminalTreasuriesData,
   TradeChokepointStatus,
 } from "../../shared/terminal-contracts.js";
@@ -46,51 +52,86 @@ const SYMBOL_SPECS: Array<{
   name: string;
   category: TerminalMarketQuote["category"];
   subCategory?: TerminalMarketQuote["subCategory"];
+  sector?: string;
   currency: string;
   unit?: string;
 }> = [
   // Global Indices
-  { symbol: "^GSPC", displaySymbol: "SPX", name: "S&P 500", category: "index", currency: "USD" },
-  { symbol: "^NDX", displaySymbol: "NDX", name: "Nasdaq 100", category: "index", currency: "USD" },
-  { symbol: "^DJI", displaySymbol: "DJI", name: "Dow Jones", category: "index", currency: "USD" },
-  { symbol: "^VIX", displaySymbol: "VIX", name: "CBOE Volatility", category: "index", currency: "PTS" },
-  { symbol: "DX-Y.NYB", displaySymbol: "DXY", name: "US Dollar Index", category: "index", currency: "PTS" },
-  // Metals
-  { symbol: "GC=F", displaySymbol: "XAU", name: "Gold", category: "commodity", subCategory: "metal", currency: "USD", unit: "/oz" },
-  { symbol: "SI=F", displaySymbol: "XAG", name: "Silver", category: "commodity", subCategory: "metal", currency: "USD", unit: "/oz" },
-  { symbol: "HG=F", displaySymbol: "COPPER", name: "Copper", category: "commodity", subCategory: "metal", currency: "USD", unit: "/lb" },
-  { symbol: "PL=F", displaySymbol: "PLAT", name: "Platinum", category: "commodity", subCategory: "metal", currency: "USD", unit: "/oz" },
-  // Energy
-  { symbol: "CL=F", displaySymbol: "WTI", name: "Crude Oil WTI", category: "commodity", subCategory: "energy", currency: "USD", unit: "/bbl" },
-  { symbol: "BZ=F", displaySymbol: "BRENT", name: "Brent Crude", category: "commodity", subCategory: "energy", currency: "USD", unit: "/bbl" },
-  { symbol: "NG=F", displaySymbol: "NATGAS", name: "Natural Gas", category: "commodity", subCategory: "energy", currency: "USD", unit: "/MMBtu" },
-  // Agriculture / Grains & Softs
-  { symbol: "ZW=F", displaySymbol: "WHEAT", name: "Wheat (CBOT)", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/bu" },
-  { symbol: "ZC=F", displaySymbol: "CORN", name: "Corn (CBOT)", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/bu" },
-  { symbol: "ZS=F", displaySymbol: "SOY", name: "Soybeans", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/bu" },
-  { symbol: "KC=F", displaySymbol: "COFFEE", name: "Coffee Arabica", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/lb" },
-  { symbol: "SB=F", displaySymbol: "SUGAR", name: "Sugar #11", category: "commodity", subCategory: "agriculture", currency: "USX", unit: "¢/lb" },
-  // US Spot Bitcoin ETFs & Bitcoin Proxies / Big Tech Stocks
-  { symbol: "IBIT", displaySymbol: "IBIT", name: "iShares BTC ETF (BlackRock)", category: "stock", subCategory: "etf", currency: "USD" },
-  { symbol: "FBTC", displaySymbol: "FBTC", name: "Fidelity Wise Origin BTC", category: "stock", subCategory: "etf", currency: "USD" },
-  { symbol: "ARKB", displaySymbol: "ARKB", name: "ARK 21Shares BTC ETF", category: "stock", subCategory: "etf", currency: "USD" },
-  { symbol: "BITB", displaySymbol: "BITB", name: "Bitwise Bitcoin ETF", category: "stock", subCategory: "etf", currency: "USD" },
-  { symbol: "MSTR", displaySymbol: "MSTR", name: "Strategy", category: "stock", currency: "USD" },
-  { symbol: "COIN", displaySymbol: "COIN", name: "Coinbase", category: "stock", currency: "USD" },
-  { symbol: "MARA", displaySymbol: "MARA", name: "MARA Holdings", category: "stock", currency: "USD" },
-  { symbol: "NVDA", displaySymbol: "NVDA", name: "NVIDIA", category: "stock", currency: "USD" },
-  { symbol: "AAPL", displaySymbol: "AAPL", name: "Apple", category: "stock", currency: "USD" },
-  { symbol: "MSFT", displaySymbol: "MSFT", name: "Microsoft", category: "stock", currency: "USD" },
-  { symbol: "TSLA", displaySymbol: "TSLA", name: "Tesla", category: "stock", currency: "USD" },
+  { symbol: "^GSPC", displaySymbol: "SPX", name: "S&P 500", category: "index", sector: "Indices", currency: "USD" },
+  { symbol: "^NDX", displaySymbol: "NDX", name: "Nasdaq 100", category: "index", sector: "Indices", currency: "USD" },
+  { symbol: "^DJI", displaySymbol: "DJI", name: "Dow Jones", category: "index", sector: "Indices", currency: "USD" },
+  { symbol: "^VIX", displaySymbol: "VIX", name: "CBOE Volatility", category: "index", sector: "Indices", currency: "PTS" },
+  { symbol: "DX-Y.NYB", displaySymbol: "DXY", name: "US Dollar Index", category: "index", sector: "Indices", currency: "PTS" },
+  // Global Commodities Futures — Metals
+  { symbol: "GC=F", displaySymbol: "XAU", name: "Gold Futures", category: "commodity", subCategory: "metal", sector: "Metals", currency: "USD", unit: "/oz" },
+  { symbol: "SI=F", displaySymbol: "XAG", name: "Silver Futures", category: "commodity", subCategory: "metal", sector: "Metals", currency: "USD", unit: "/oz" },
+  { symbol: "HG=F", displaySymbol: "COPPER", name: "Copper Futures", category: "commodity", subCategory: "metal", sector: "Metals", currency: "USD", unit: "/lb" },
+  { symbol: "PL=F", displaySymbol: "PLAT", name: "Platinum Futures", category: "commodity", subCategory: "metal", sector: "Metals", currency: "USD", unit: "/oz" },
+  { symbol: "PA=F", displaySymbol: "PALL", name: "Palladium Futures", category: "commodity", subCategory: "metal", sector: "Metals", currency: "USD", unit: "/oz" },
+  // Global Commodities Futures — Energy
+  { symbol: "CL=F", displaySymbol: "WTI", name: "Crude Oil WTI", category: "commodity", subCategory: "energy", sector: "Energy", currency: "USD", unit: "/bbl" },
+  { symbol: "BZ=F", displaySymbol: "BRENT", name: "Brent Crude", category: "commodity", subCategory: "energy", sector: "Energy", currency: "USD", unit: "/bbl" },
+  { symbol: "NG=F", displaySymbol: "NATGAS", name: "Natural Gas", category: "commodity", subCategory: "energy", sector: "Energy", currency: "USD", unit: "/MMBtu" },
+  { symbol: "RB=F", displaySymbol: "RBOB", name: "RBOB Gasoline", category: "commodity", subCategory: "energy", sector: "Energy", currency: "USD", unit: "/gal" },
+  // Global Commodities Futures — Grains & Softs
+  { symbol: "ZW=F", displaySymbol: "WHEAT", name: "Wheat (CBOT)", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USX", unit: "¢/bu" },
+  { symbol: "ZC=F", displaySymbol: "CORN", name: "Corn (CBOT)", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USX", unit: "¢/bu" },
+  { symbol: "ZS=F", displaySymbol: "SOY", name: "Soybeans", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USX", unit: "¢/bu" },
+  { symbol: "KC=F", displaySymbol: "COFFEE", name: "Coffee Arabica", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USX", unit: "¢/lb" },
+  { symbol: "SB=F", displaySymbol: "SUGAR", name: "Sugar #11", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USX", unit: "¢/lb" },
+  { symbol: "CC=F", displaySymbol: "COCOA", name: "Cocoa Futures", category: "commodity", subCategory: "agriculture", sector: "Agri", currency: "USD", unit: "/mt" },
+  // Forex Pairs (Majors & LatAm)
+  { symbol: "EURUSD=X", displaySymbol: "EUR/USD", name: "Euro / US Dollar", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "GBPUSD=X", displaySymbol: "GBP/USD", name: "British Pound / USD", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "USDJPY=X", displaySymbol: "USD/JPY", name: "US Dollar / Yen", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "USDCHF=X", displaySymbol: "USD/CHF", name: "US Dollar / Franc", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "AUDUSD=X", displaySymbol: "AUD/USD", name: "Australian Dollar / USD", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "USDCAD=X", displaySymbol: "USD/CAD", name: "US Dollar / CAD", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "EURGBP=X", displaySymbol: "EUR/GBP", name: "Euro / British Pound", category: "forex", subCategory: "major", sector: "Forex", currency: "FX" },
+  { symbol: "USDBRL=X", displaySymbol: "USD/BRL", name: "US Dollar / Real", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
+  { symbol: "USDMXN=X", displaySymbol: "USD/MXN", name: "US Dollar / Peso MX", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
+  { symbol: "USDARS=X", displaySymbol: "USD/ARS", name: "US Dollar / Peso AR", category: "forex", subCategory: "latam", sector: "Forex", currency: "FX" },
+  // US Spot Bitcoin ETFs
+  { symbol: "IBIT", displaySymbol: "IBIT", name: "iShares BTC ETF (BlackRock)", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
+  { symbol: "FBTC", displaySymbol: "FBTC", name: "Fidelity Wise Origin BTC", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
+  { symbol: "ARKB", displaySymbol: "ARKB", name: "ARK 21Shares BTC ETF", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
+  { symbol: "BITB", displaySymbol: "BITB", name: "Bitwise Bitcoin ETF", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
+  // Crypto Equities & Bitcoin Proxies
+  { symbol: "MSTR", displaySymbol: "MSTR", name: "Strategy", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
+  { symbol: "COIN", displaySymbol: "COIN", name: "Coinbase", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
+  { symbol: "MARA", displaySymbol: "MARA", name: "MARA Holdings", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
+  { symbol: "RIOT", displaySymbol: "RIOT", name: "Riot Platforms", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
+  { symbol: "HOOD", displaySymbol: "HOOD", name: "Robinhood", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
+  // Big Tech & AI Stocks (Heatmap & Watchlist Universe)
+  { symbol: "NVDA", displaySymbol: "NVDA", name: "NVIDIA", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "AAPL", displaySymbol: "AAPL", name: "Apple", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "MSFT", displaySymbol: "MSFT", name: "Microsoft", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "AMZN", displaySymbol: "AMZN", name: "Amazon", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "GOOGL", displaySymbol: "GOOGL", name: "Alphabet", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "META", displaySymbol: "META", name: "Meta Platforms", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "TSLA", displaySymbol: "TSLA", name: "Tesla", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "AMD", displaySymbol: "AMD", name: "AMD", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  { symbol: "PLTR", displaySymbol: "PLTR", name: "Palantir", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
+  // Financials, Energy & Healthcare Leaders
+  { symbol: "JPM", displaySymbol: "JPM", name: "JPMorgan Chase", category: "stock", subCategory: "finance", sector: "Finance", currency: "USD" },
+  { symbol: "GS", displaySymbol: "GS", name: "Goldman Sachs", category: "stock", subCategory: "finance", sector: "Finance", currency: "USD" },
+  { symbol: "V", displaySymbol: "V", name: "Visa", category: "stock", subCategory: "finance", sector: "Finance", currency: "USD" },
+  { symbol: "XOM", displaySymbol: "XOM", name: "Exxon Mobil", category: "stock", subCategory: "energy", sector: "Energy", currency: "USD" },
+  { symbol: "LLY", displaySymbol: "LLY", name: "Eli Lilly", category: "stock", subCategory: "health", sector: "Health", currency: "USD" },
+  { symbol: "WMT", displaySymbol: "WMT", name: "Walmart", category: "stock", subCategory: "consumer", sector: "Consumer", currency: "USD" },
   // Treasury Rates
-  { symbol: "^TNX", displaySymbol: "US10Y", name: "US 10Y Treasury", category: "rate", currency: "%", unit: "%" },
-  { symbol: "^FVX", displaySymbol: "US5Y", name: "US 5Y Treasury", category: "rate", currency: "%", unit: "%" },
+  { symbol: "^TNX", displaySymbol: "US10Y", name: "US 10Y Treasury", category: "rate", sector: "Rates", currency: "%", unit: "%" },
+  { symbol: "^FVX", displaySymbol: "US5Y", name: "US 5Y Treasury", category: "rate", sector: "Rates", currency: "%", unit: "%" },
 ];
 
 const MARKET_RSS_FEEDS = [
+  { source: "Benzinga", url: "https://www.benzinga.com/feed", topic: "markets" as const },
+  { source: "Motley Fool", url: "https://www.fool.com/feeds/index.aspx", topic: "markets" as const },
+  { source: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", topic: "markets" as const },
+  { source: "CNBC", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258", topic: "markets" as const },
+  { source: "Yahoo Finance", url: "https://finance.yahoo.com/news/rssindex", topic: "markets" as const },
   { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/", topic: "markets" as const },
-  { source: "Bitcoin Magazine", url: "https://bitcoinmagazine.com/.rss/full/", topic: "markets" as const },
-  { source: "CNBC Markets", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258", topic: "markets" as const },
+  { source: "Cointelegraph", url: "https://cointelegraph.com/rss", topic: "markets" as const },
 ];
 
 const GEOPOLITICS_RSS_FEEDS = [
@@ -229,6 +270,74 @@ export function classifyPredictionTopic(question: string): PredictionCategory {
   return "other";
 }
 
+export function parseNasdaqEarnings(payload: unknown, dateIso: string): EarningsCalendarItem[] {
+  const rows = (payload as { data?: { rows?: Array<Record<string, unknown>> } } | null)?.data?.rows;
+  if (!Array.isArray(rows)) return [];
+  const items: EarningsCalendarItem[] = [];
+  for (const row of rows) {
+    const symbol = typeof row.symbol === "string" ? row.symbol.trim().toUpperCase() : "";
+    const name = typeof row.name === "string" ? row.name.trim() : "";
+    if (!symbol || !name) continue;
+    const rawTime = typeof row.time === "string" ? row.time.toLowerCase() : "";
+    const time = rawTime.includes("pre-market")
+      ? "BMO"
+      : rawTime.includes("after-hours")
+        ? "AMC"
+        : "TNS";
+    items.push({
+      symbol,
+      name,
+      date: dateIso,
+      time,
+      epsForecast: typeof row.epsForecast === "string" && row.epsForecast.trim() && row.epsForecast.trim() !== "N/A" ? row.epsForecast.trim() : null,
+      marketCap: typeof row.marketCap === "string" && row.marketCap.trim() ? row.marketCap.trim() : null,
+      fiscalQuarter: typeof row.fiscalQuarterEnding === "string" && row.fiscalQuarterEnding.trim() ? row.fiscalQuarterEnding.trim() : null,
+    });
+  }
+  return items;
+}
+
+export function parseNasdaqIpos(payload: unknown): IpoCalendarItem[] {
+  const data = (payload as {
+    data?: {
+      upcoming?: { upcomingTable?: { rows?: Array<Record<string, unknown>> } };
+      priced?: { rows?: Array<Record<string, unknown>> };
+      filed?: { rows?: Array<Record<string, unknown>> };
+    };
+  } | null)?.data;
+  if (!data) return [];
+
+  const buckets: Array<{ status: IpoCalendarItem["status"]; rows: Array<Record<string, unknown>> | undefined }> = [
+    { status: "upcoming", rows: data.upcoming?.upcomingTable?.rows },
+    { status: "priced", rows: data.priced?.rows },
+    { status: "filed", rows: data.filed?.rows },
+  ];
+  const out: IpoCalendarItem[] = [];
+  for (const bucket of buckets) {
+    if (!Array.isArray(bucket.rows)) continue;
+    for (const row of bucket.rows) {
+      const symbol = typeof row.proposedTickerSymbol === "string" ? row.proposedTickerSymbol.trim().toUpperCase() : "";
+      const name = typeof row.companyName === "string" ? row.companyName.trim() : "";
+      if (!name) continue;
+      const expectedDate =
+        (typeof row.expectedPriceDate === "string" && row.expectedPriceDate.trim()) ||
+        (typeof row.pricedDate === "string" && row.pricedDate.trim()) ||
+        (typeof row.filedDate === "string" && row.filedDate.trim()) ||
+        "TBA";
+      out.push({
+        symbol: symbol || "IPO",
+        name,
+        exchange: typeof row.proposedExchange === "string" && row.proposedExchange.trim() ? row.proposedExchange.trim() : "US",
+        priceRange: typeof row.proposedSharePrice === "string" && row.proposedSharePrice.trim() ? row.proposedSharePrice.trim() : null,
+        shares: typeof row.sharesOffered === "string" && row.sharesOffered.trim() ? row.sharesOffered.trim() : null,
+        expectedDate,
+        status: bucket.status,
+      });
+    }
+  }
+  return out.slice(0, 18);
+}
+
 export function estimateCirculatingBtc(blockHeight: number): number {
   const HALVING_INTERVAL = 210_000;
   let remaining = Math.max(0, Math.floor(blockHeight));
@@ -317,6 +426,8 @@ export class TerminalService {
   private securityCache: CacheEntry<TerminalSecurityData> | null = null;
   private predictionsCache: CacheEntry<TerminalPredictionsData> | null = null;
   private treasuriesCache: CacheEntry<TerminalTreasuriesData | null> | null = null;
+  private calendarsCache: CacheEntry<TerminalCalendarsData> | null = null;
+  private symbolChartCache = new Map<string, CacheEntry<TerminalSymbolChart>>();
   private newsCache: CacheEntry<TerminalNewsItem[]> | null = null;
   private flowCache: CacheEntry<TerminalFlowSnapshot> | null = null;
 
@@ -331,7 +442,7 @@ export class TerminalService {
     const btcSnapshot = this.getBtcSnapshot();
     const btcPriceUsd = btcSnapshot ? Number(btcSnapshot.priceUsd) : null;
 
-    const [network, derivatives, sentiment, markets, countries, geopolitics, security, predictions, treasuries, news] = await Promise.all([
+    const [network, derivatives, sentiment, markets, countries, geopolitics, security, predictions, treasuries, calendars, news] = await Promise.all([
       this.getNetwork(btcPriceUsd),
       this.getDerivatives(),
       this.getSentiment(),
@@ -341,6 +452,7 @@ export class TerminalService {
       this.getSecurity(),
       this.getPredictions(),
       this.getTreasuries(btcPriceUsd),
+      this.getCalendars(),
       this.getNews(),
     ]);
 
@@ -376,8 +488,127 @@ export class TerminalService {
       security,
       predictions,
       treasuries,
+      calendars,
       news,
     };
+  }
+
+  async getSymbolChart(rawSymbol: string, rawRange: TerminalChartRange = "1mo"): Promise<TerminalSymbolChart | null> {
+    const symbol = rawSymbol.trim().toUpperCase();
+    if (!/^[A-Z0-9^.=/-]{1,16}$/.test(symbol)) return null;
+    const intervalByRange: Record<TerminalChartRange, string> = {
+      "1d": "5m",
+      "5d": "30m",
+      "1mo": "1d",
+      "6mo": "1d",
+      "1y": "1wk",
+    };
+    const range: TerminalChartRange = rawRange in intervalByRange ? rawRange : "1mo";
+    const cacheKey = `${symbol}:${range}`;
+    const existing = this.symbolChartCache.get(cacheKey);
+    if (existing && existing.expiresAt > this.now()) {
+      return existing.value;
+    }
+
+    try {
+      const encoded = encodeURIComponent(symbol);
+      const interval = intervalByRange[range];
+      const payload = await this.fetchJson<{
+        chart?: {
+          result?: Array<{
+            meta?: {
+              symbol?: string;
+              shortName?: string;
+              longName?: string;
+              currency?: string;
+              exchangeName?: string;
+              regularMarketPrice?: number;
+              chartPreviousClose?: number;
+              previousClose?: number;
+              regularMarketDayHigh?: number;
+              regularMarketDayLow?: number;
+              fiftyTwoWeekHigh?: number;
+              fiftyTwoWeekLow?: number;
+              regularMarketVolume?: number;
+            };
+            timestamp?: number[];
+            indicators?: {
+              quote?: Array<{
+                open?: Array<number | null>;
+                high?: Array<number | null>;
+                low?: Array<number | null>;
+                close?: Array<number | null>;
+                volume?: Array<number | null>;
+              }>;
+            };
+          }>;
+        };
+      }>(
+        `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?range=${range}&interval=${interval}`,
+        6_000,
+      );
+
+      const res = payload.chart?.result?.[0];
+      const meta = res?.meta;
+      const timestamps = res?.timestamp ?? [];
+      const quote = res?.indicators?.quote?.[0];
+      if (!meta || typeof meta.regularMarketPrice !== "number" || !Number.isFinite(meta.regularMarketPrice)) {
+        return null;
+      }
+
+      const points: TerminalChartPoint[] = [];
+      for (let i = 0; i < timestamps.length; i += 1) {
+        const ts = timestamps[i];
+        const close = quote?.close?.[i];
+        if (typeof ts !== "number" || typeof close !== "number" || !Number.isFinite(close)) continue;
+        const open = typeof quote?.open?.[i] === "number" && Number.isFinite(quote.open[i]!) ? quote.open[i]! : close;
+        const high = typeof quote?.high?.[i] === "number" && Number.isFinite(quote.high[i]!) ? quote.high[i]! : Math.max(open, close);
+        const low = typeof quote?.low?.[i] === "number" && Number.isFinite(quote.low[i]!) ? quote.low[i]! : Math.min(open, close);
+        const volume = typeof quote?.volume?.[i] === "number" && Number.isFinite(quote.volume[i]!) ? quote.volume[i]! : null;
+        points.push({
+          timestamp: new Date(ts * 1000).toISOString(),
+          price: Number(close.toFixed(4)),
+          open: Number(open.toFixed(4)),
+          high: Number(high.toFixed(4)),
+          low: Number(low.toFixed(4)),
+          close: Number(close.toFixed(4)),
+          volume,
+        });
+      }
+
+      const prev = meta.chartPreviousClose ?? meta.previousClose ?? null;
+      const changePercent =
+        typeof prev === "number" && Number.isFinite(prev) && prev > 0
+          ? Number((((meta.regularMarketPrice - prev) / prev) * 100).toFixed(2))
+          : null;
+
+      const chart: TerminalSymbolChart = {
+        symbol: meta.symbol ?? symbol,
+        name: meta.shortName ?? meta.longName ?? symbol,
+        currency: meta.currency ?? "USD",
+        exchange: meta.exchangeName ?? null,
+        price: meta.regularMarketPrice,
+        previousClose: typeof prev === "number" && Number.isFinite(prev) ? prev : null,
+        changePercent,
+        dayHigh: typeof meta.regularMarketDayHigh === "number" ? meta.regularMarketDayHigh : null,
+        dayLow: typeof meta.regularMarketDayLow === "number" ? meta.regularMarketDayLow : null,
+        fiftyTwoWeekHigh: typeof meta.fiftyTwoWeekHigh === "number" ? meta.fiftyTwoWeekHigh : null,
+        fiftyTwoWeekLow: typeof meta.fiftyTwoWeekLow === "number" ? meta.fiftyTwoWeekLow : null,
+        volume: typeof meta.regularMarketVolume === "number" ? meta.regularMarketVolume : null,
+        range,
+        points: points.slice(-140),
+        updatedAt: new Date(this.now()).toISOString(),
+      };
+
+      if (this.symbolChartCache.size >= 64) {
+        const oldestKey = this.symbolChartCache.keys().next().value;
+        if (oldestKey) this.symbolChartCache.delete(oldestKey);
+      }
+      this.symbolChartCache.set(cacheKey, { value: chart, expiresAt: this.now() + 60_000 });
+      return chart;
+    } catch {
+      return existing?.value ?? null;
+    }
   }
 
   async getFlow(): Promise<TerminalFlowSnapshot> {
@@ -622,7 +853,7 @@ export class TerminalService {
         3 * 60_000,
         async () => {
           const quotes: TerminalMarketQuote[] = [];
-          const chunkSize = 6;
+          const chunkSize = 12;
           for (let i = 0; i < SYMBOL_SPECS.length; i += chunkSize) {
             const chunk = SYMBOL_SPECS.slice(i, i + chunkSize);
             const results = await Promise.all(
@@ -639,7 +870,7 @@ export class TerminalService {
                         };
                       }>;
                     };
-                  }>(`https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=1d&range=2d`, 5_000);
+                  }>(`https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=1d&range=2d`, 4_000);
                   const meta = data.chart?.result?.[0]?.meta;
                   const price = meta?.regularMarketPrice;
                   if (typeof price !== "number" || !Number.isFinite(price)) return null;
@@ -654,6 +885,7 @@ export class TerminalService {
                     name: spec.name,
                     category: spec.category,
                     subCategory: spec.subCategory,
+                    sector: spec.sector,
                     price,
                     changePercent,
                     currency: spec.currency,
@@ -1073,6 +1305,98 @@ export class TerminalService {
     }
   }
 
+  private async getCalendars(): Promise<TerminalCalendarsData> {
+    try {
+      return await this.cached(
+        () => this.calendarsCache,
+        (next) => { this.calendarsCache = next; },
+        3 * 60 * 60_000,
+        async () => {
+          const disk = await this.loadDiskCache<TerminalCalendarsData>("terminal-calendars.json", 3 * 24 * 60 * 60_000);
+          const headers = {
+            Accept: "application/json, text/plain, */*",
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            Origin: "https://www.nasdaq.com",
+            Referer: "https://www.nasdaq.com/",
+          };
+          const baseDate = new Date(this.now());
+          const dayDates = [0, 1, 2].map((offset) => {
+            const d = new Date(baseDate.getTime() + offset * 86_400_000);
+            return d.toISOString().slice(0, 10);
+          });
+          const monthIso = baseDate.toISOString().slice(0, 7);
+
+          const [earningsGroups, ipoResult] = await Promise.all([
+            Promise.all(
+              dayDates.map(async (dateIso) => {
+                try {
+                  const res = await this.fetcher(
+                    `https://api.nasdaq.com/api/calendar/earnings?date=${dateIso}`,
+                    { headers, signal: AbortSignal.timeout(5_000) },
+                  );
+                  if (!res.ok) return [];
+                  const json = await res.json();
+                  return parseNasdaqEarnings(json, dateIso);
+                } catch {
+                  return [];
+                }
+              }),
+            ),
+            (async () => {
+              try {
+                const res = await this.fetcher(
+                  `https://api.nasdaq.com/api/ipo/calendar?date=${monthIso}`,
+                  { headers, signal: AbortSignal.timeout(5_000) },
+                );
+                if (!res.ok) return [];
+                const json = await res.json();
+                return parseNasdaqIpos(json);
+              } catch {
+                return [];
+              }
+            })(),
+          ]);
+
+          const seenEarn = new Set<string>();
+          const earnings: EarningsCalendarItem[] = [];
+          for (const item of earningsGroups.flat()) {
+            const key = `${item.symbol}:${item.date}`;
+            if (seenEarn.has(key)) continue;
+            seenEarn.add(key);
+            earnings.push(item);
+          }
+
+          if (earnings.length > 0 || ipoResult.length > 0) {
+            const data: TerminalCalendarsData = {
+              earnings: earnings.slice(0, 20),
+              ipos: ipoResult.slice(0, 18),
+              source: "nasdaq",
+              updatedAt: new Date(this.now()).toISOString(),
+            };
+            await this.saveDiskCache("terminal-calendars.json", data);
+            return data;
+          }
+          if (disk) return disk;
+          return {
+            earnings: [],
+            ipos: [],
+            source: "nasdaq",
+            updatedAt: new Date(this.now()).toISOString(),
+          };
+        },
+      );
+    } catch {
+      return (
+        this.calendarsCache?.value ?? {
+          earnings: [],
+          ipos: [],
+          source: "nasdaq",
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
+    }
+  }
+
   private async getNews(): Promise<TerminalNewsItem[]> {
     try {
       return await this.cached(
@@ -1089,7 +1413,7 @@ export class TerminalService {
                 });
                 if (!res.ok) return [];
                 const xml = await res.text();
-                return parseRssHeadlines(xml, feed.source, 6, feed.topic);
+                return parseRssHeadlines(xml, feed.source, 5, feed.topic);
               } catch {
                 return [];
               }
@@ -1098,7 +1422,7 @@ export class TerminalService {
           return all
             .flat()
             .sort((a, b) => (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0))
-            .slice(0, 16);
+            .slice(0, 28);
         },
       );
     } catch {

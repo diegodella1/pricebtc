@@ -4,6 +4,8 @@ import {
   classifyPredictionTopic,
   classifySecurityItem,
   estimateCirculatingBtc,
+  parseNasdaqEarnings,
+  parseNasdaqIpos,
   parseRssHeadlines,
   TerminalService,
 } from "../src/server/services/terminal-service.js";
@@ -163,6 +165,68 @@ describe("TerminalService helpers", () => {
     expect(snap.treasuries?.totalHoldingsBtc).toBe(500_000);
     expect(snap.treasuries?.totalValueUsd).toBe(50_000_000_000);
     expect(snap.treasuries?.companies[0]?.currentValueUsd).toBe(40_000_000_000);
+  });
+
+  it("parses Nasdaq earnings & IPO calendars and Yahoo symbol charts", async () => {
+    const earnings = parseNasdaqEarnings(
+      {
+        data: {
+          rows: [
+            { symbol: "NVDA", name: "NVIDIA Corp", time: "time-after-hours", epsForecast: "$0.89", marketCap: "$3.4T", fiscalQuarterEnding: "Oct/2026" },
+            { symbol: "JPM", name: "JPMorgan Chase", time: "time-pre-market", epsForecast: "$4.12", marketCap: "$650B" },
+          ],
+        },
+      },
+      "2026-12-28",
+    );
+    expect(earnings).toHaveLength(2);
+    expect(earnings[0]).toMatchObject({ symbol: "NVDA", time: "AMC", epsForecast: "$0.89", date: "2026-12-28" });
+    expect(earnings[1]).toMatchObject({ symbol: "JPM", time: "BMO" });
+
+    const ipos = parseNasdaqIpos({
+      data: {
+        upcoming: {
+          upcomingTable: {
+            rows: [{ proposedTickerSymbol: "ACME", companyName: "Acme AI Inc.", proposedExchange: "NASDAQ", proposedSharePrice: "$18-$20", expectedPriceDate: "12/30/2026" }],
+          },
+        },
+        priced: {
+          rows: [{ proposedTickerSymbol: "FINX", companyName: "FinX Corp", proposedExchange: "NYSE", proposedSharePrice: "$24.00", pricedDate: "12/20/2026" }],
+        },
+      },
+    });
+    expect(ipos).toHaveLength(2);
+    expect(ipos[0]).toMatchObject({ symbol: "ACME", status: "upcoming", priceRange: "$18-$20" });
+    expect(ipos[1]).toMatchObject({ symbol: "FINX", status: "priced" });
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("finance/chart/NVDA")) {
+        return new Response(
+          JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "NVDA", shortName: "NVIDIA Corporation", currency: "USD", regularMarketPrice: 145.5, chartPreviousClose: 140.0 },
+                  timestamp: [1766500000, 1766586400],
+                  indicators: { quote: [{ open: [140, 143], high: [144, 146], low: [139, 142], close: [143, 145.5], volume: [42000000, 51000000] }] },
+                },
+              ],
+            },
+          }),
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    const service = new TerminalService({ fetcher: fetcher as typeof fetch });
+    const chart = await service.getSymbolChart("nvda", "1mo");
+    expect(chart).not.toBeNull();
+    expect(chart?.symbol).toBe("NVDA");
+    expect(chart?.price).toBe(145.5);
+    expect(chart?.changePercent).toBe(3.93);
+    expect(chart?.points).toHaveLength(2);
+    expect(await service.getSymbolChart("INVALID SYMBOL!!", "1mo")).toBeNull();
   });
 
   it("filters World Bank regional aggregates and merges GDP, inflation, and growth for sovereign countries", async () => {

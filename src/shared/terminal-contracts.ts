@@ -2,8 +2,20 @@ export interface TerminalMarketQuote {
   symbol: string;
   displaySymbol: string;
   name: string;
-  category: "index" | "commodity" | "stock" | "rate";
-  subCategory?: "metal" | "energy" | "agriculture" | "etf";
+  category: "index" | "commodity" | "stock" | "rate" | "forex";
+  subCategory?:
+    | "metal"
+    | "energy"
+    | "agriculture"
+    | "etf"
+    | "tech"
+    | "crypto"
+    | "finance"
+    | "health"
+    | "consumer"
+    | "major"
+    | "latam";
+  sector?: string;
   price: number;
   changePercent: number | null;
   currency: string;
@@ -168,6 +180,63 @@ export interface TerminalTreasuriesData {
   updatedAt: string;
 }
 
+export interface EarningsCalendarItem {
+  symbol: string;
+  name: string;
+  date: string;
+  time: string;
+  epsForecast: string | null;
+  marketCap: string | null;
+  fiscalQuarter: string | null;
+}
+
+export interface IpoCalendarItem {
+  symbol: string;
+  name: string;
+  exchange: string;
+  priceRange: string | null;
+  shares: string | null;
+  expectedDate: string;
+  status: "upcoming" | "priced" | "filed";
+}
+
+export interface TerminalCalendarsData {
+  earnings: EarningsCalendarItem[];
+  ipos: IpoCalendarItem[];
+  source: "nasdaq";
+  updatedAt: string;
+}
+
+export type TerminalChartRange = "1d" | "5d" | "1mo" | "6mo" | "1y";
+
+export interface TerminalChartPoint {
+  timestamp: string;
+  price: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number | null;
+}
+
+export interface TerminalSymbolChart {
+  symbol: string;
+  name: string;
+  currency: string;
+  exchange: string | null;
+  price: number;
+  previousClose: number | null;
+  changePercent: number | null;
+  dayHigh: number | null;
+  dayLow: number | null;
+  fiftyTwoWeekHigh: number | null;
+  fiftyTwoWeekLow: number | null;
+  volume: number | null;
+  range: TerminalChartRange;
+  points: TerminalChartPoint[];
+  updatedAt: string;
+}
+
 export interface TerminalSnapshot {
   updatedAt: string;
   btcMarketCapUsd: number | null;
@@ -182,6 +251,7 @@ export interface TerminalSnapshot {
   security: TerminalSecurityData;
   predictions: TerminalPredictionsData;
   treasuries: TerminalTreasuriesData | null;
+  calendars: TerminalCalendarsData;
   news: TerminalNewsItem[];
 }
 
