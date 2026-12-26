@@ -14,10 +14,14 @@ export interface TerminalMarketQuote {
     | "health"
     | "consumer"
     | "major"
+    | "cross"
     | "latam";
   sector?: string;
   price: number;
   changePercent: number | null;
+  previousClose?: number | null;
+  dayHigh?: number | null;
+  dayLow?: number | null;
   currency: string;
   unit?: string;
   delayed: boolean;

@@ -12,6 +12,7 @@ import { getMarketTelemetry } from "../lib/market-telemetry.js";
 import {
   clampCols,
   computeAutoFitLayout,
+  formatChartPriceInUnit,
   formatMarketQuoteInUnit,
   formatMoneyInUnit,
   normalizeRows,
@@ -32,7 +33,7 @@ import {
 } from "../../shared/terminal-contracts.js";
 import "../terminal.css";
 
-type PresetId = "full" | "equities" | "trader" | "macro" | "core";
+type PresetId = "full" | "equities" | "trader" | "macro" | "tv" | "core";
 
 const PANEL_META: Record<PanelId, { title: string; tag: string; mnemonic: string; defaultCols: number; defaultRows: PanelRows }> = {
   "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", mnemonic: "BTCX", defaultCols: 6, defaultRows: 2 },
@@ -126,6 +127,18 @@ const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = 
       { id: "geopolitics", cols: 4, rows: 1 },
       { id: "macro-gdp", cols: 4, rows: 1 },
       { id: "security", cols: 4, rows: 1 },
+    ],
+  },
+  tv: {
+    label: "Desk + TV",
+    panels: [
+      { id: "btc-chart", cols: 6, rows: 1 },
+      { id: "live-tv", cols: 6, rows: 1 },
+      { id: "symbol-chart", cols: 4, rows: 1 },
+      { id: "heatmap", cols: 4, rows: 1 },
+      { id: "news-wire", cols: 4, rows: 1 },
+      { id: "geopolitics", cols: 6, rows: 1 },
+      { id: "predictions", cols: 6, rows: 1 },
     ],
   },
   core: {
@@ -303,10 +316,16 @@ export function TerminalPage() {
   const [skin, setSkin] = useState<TerminalSkin>(initial.skin);
   const [panels, setPanels] = useState<PanelLayoutItem[]>(initial.panels);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [zenMode, setZenMode] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState("");
   const [cmdIndex, setCmdIndex] = useState(0);
   const [focusedPanel, setFocusedPanel] = useState<PanelId | null>(null);
+  const [chartPulse, setChartPulse] = useState(false);
+  const [btcTickFlash, setBtcTickFlash] = useState<"up" | "down" | null>(null);
+  const [hiddenUndo, setHiddenUndo] = useState<{ item: PanelLayoutItem; index: number } | null>(null);
   const [inspectedQuote, setInspectedQuote] = useState<TerminalMarketQuote | null>(null);
   const [maximized, setMaximized] = useState<PanelId | null>(null);
   const [dragId, setDragId] = useState<PanelId | null>(null);
@@ -316,6 +335,8 @@ export function TerminalPage() {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const cmdInputRef = useRef<HTMLInputElement | null>(null);
   const lastLiveSwapAt = useRef<number>(0);
+  const prevBtcPriceRef = useRef<number | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   const [currency, setCurrency] = useState("USD");
   const [range, setRange] = useState<HistoryRange>("24h");
@@ -351,7 +372,8 @@ export function TerminalPage() {
     return DEFAULT_WATCHLIST;
   });
   const [customQuotes, setCustomQuotes] = useState<Record<string, TerminalMarketQuote>>({});
-  const [forexFilter, setForexFilter] = useState<"all" | "major" | "latam">("all");
+  const [customQuoteFailed, setCustomQuoteFailed] = useState<Record<string, boolean>>({});
+  const [forexFilter, setForexFilter] = useState<"matrix" | "all" | "major" | "cross" | "latam">("matrix");
   const [calendarTab, setCalendarTab] = useState<"earnings" | "ipos">("earnings");
   const [newsSourceFilter, setNewsSourceFilter] = useState<string>("all");
   const [expandedPanels, setExpandedPanels] = useState<Partial<Record<PanelId, boolean>>>({});
@@ -426,14 +448,17 @@ export function TerminalPage() {
 
   useEffect(() => {
     const known = new Set((terminal?.markets ?? []).flatMap((m) => [m.symbol.toUpperCase(), m.displaySymbol.toUpperCase()]));
-    const missing = watchlist.filter((sym) => !known.has(sym) && !customQuotes[sym]);
+    const missing = watchlist.filter((sym) => !known.has(sym) && !customQuotes[sym] && !customQuoteFailed[sym]);
     if (!missing.length) return;
     const controller = new AbortController();
     void Promise.all(
       missing.slice(0, 6).map(async (sym) => {
         try {
           const res = await fetch(`/api/terminal/chart?symbol=${encodeURIComponent(sym)}&range=5d`, { signal: controller.signal });
-          if (!res.ok) return;
+          if (!res.ok) {
+            if (!controller.signal.aborted) setCustomQuoteFailed((prev) => ({ ...prev, [sym]: true }));
+            return;
+          }
           const json = (await res.json()) as { symbol: string; name: string; price: number; changePercent: number | null; currency: string };
           if (controller.signal.aborted) return;
           setCustomQuotes((prev) => ({
@@ -455,7 +480,17 @@ export function TerminalPage() {
       }),
     );
     return () => controller.abort();
-  }, [customQuotes, terminal?.markets, watchlist]);
+  }, [customQuoteFailed, customQuotes, terminal?.markets, watchlist]);
+
+  useEffect(() => {
+    if (numericPrice == null) return;
+    const prev = prevBtcPriceRef.current;
+    prevBtcPriceRef.current = numericPrice;
+    if (prev == null || prev === numericPrice) return;
+    setBtcTickFlash(numericPrice > prev ? "up" : "down");
+    const t = window.setTimeout(() => setBtcTickFlash(null), 550);
+    return () => window.clearTimeout(t);
+  }, [numericPrice]);
 
   useEffect(() => {
     if (cmdOpen) {
@@ -471,6 +506,12 @@ export function TerminalPage() {
     };
   }, [price, currency]);
 
+  const applyPreset = useCallback((id: PresetId) => {
+    setPreset(id);
+    setPanels(PRESETS[id].panels);
+    setMaximized(null);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -482,8 +523,11 @@ export function TerminalPage() {
       }
       if (event.key === "Escape") {
         if (cmdOpen) { setCmdOpen(false); return; }
+        if (helpOpen) { setHelpOpen(false); return; }
         if (inspectedQuote) { setInspectedQuote(null); return; }
         if (maximized) { setMaximized(null); return; }
+        if (drawerOpen) { setDrawerOpen(false); return; }
+        if (zenMode) { setZenMode(false); return; }
       }
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
@@ -496,14 +540,29 @@ export function TerminalPage() {
         setCmdIndex(0);
         return;
       }
-      if (event.key === "1") setRange("1h");
-      else if (event.key === "2") setRange("24h");
-      else if (event.key === "3") setRange("7d");
-      else if (event.key.toLowerCase() === "r") void refreshTerminal();
+      if (event.key === "?") {
+        event.preventDefault();
+        setHelpOpen((v) => !v);
+        return;
+      }
+      const presetOrder: PresetId[] = ["full", "equities", "trader", "macro", "tv", "core"];
+      const digit = Number(event.key);
+      if (digit >= 1 && digit <= presetOrder.length) {
+        applyPreset(presetOrder[digit - 1]!);
+        return;
+      }
+      if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        setZenMode((v) => !v);
+        return;
+      }
+      if (event.key.toLowerCase() === "r" && !event.ctrlKey && !event.metaKey) {
+        void refreshTerminal();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cmdOpen, inspectedQuote, maximized, refreshTerminal]);
+  }, [applyPreset, cmdOpen, drawerOpen, helpOpen, inspectedQuote, maximized, refreshTerminal, zenMode]);
 
   const jumpToPanel = useCallback((id: PanelId) => {
     setPanels((prev) => {
@@ -519,22 +578,44 @@ export function TerminalPage() {
     window.setTimeout(() => setFocusedPanel((curr) => (curr === id ? null : curr)), 1800);
   }, []);
 
-  const applyPreset = useCallback((id: PresetId) => {
-    setPreset(id);
-    setPanels(PRESETS[id].panels);
-    setMaximized(null);
-  }, []);
+  const handleQuoteClick = useCallback((quote: TerminalMarketQuote) => {
+    if (hasSymbolChart) {
+      selectSymbol(quote.symbol);
+      setChartPulse(true);
+      window.setTimeout(() => setChartPulse(false), 750);
+    } else {
+      setInspectedQuote(quote);
+    }
+  }, [hasSymbolChart, selectSymbol]);
 
   const togglePanel = useCallback((id: PanelId) => {
     setPreset("custom");
     setPanels((prev) => {
-      if (prev.some((p) => p.id === id)) {
+      const existingIdx = prev.findIndex((p) => p.id === id);
+      if (existingIdx !== -1) {
         if (prev.length === 1) return prev;
+        const removed = prev[existingIdx]!;
+        setHiddenUndo({ item: removed, index: existingIdx });
+        if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = window.setTimeout(() => setHiddenUndo(null), 4_500);
         return prev.filter((p) => p.id !== id);
       }
       return [...prev, { id, cols: PANEL_META[id].defaultCols, rows: PANEL_META[id].defaultRows }];
     });
   }, []);
+
+  const undoHidePanel = useCallback(() => {
+    if (!hiddenUndo) return;
+    const { item, index } = hiddenUndo;
+    setPanels((prev) => {
+      if (prev.some((p) => p.id === item.id)) return prev;
+      const copy = [...prev];
+      copy.splice(Math.min(index, copy.length), 0, item);
+      return copy;
+    });
+    setHiddenUndo(null);
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+  }, [hiddenUndo]);
 
   const toggleHeight = useCallback((id: PanelId) => {
     setPreset("custom");
@@ -623,9 +704,43 @@ export function TerminalPage() {
   const spotEtfs = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "stock" && m.subCategory === "etf"), [terminal?.markets]);
   const forexPairs = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "forex"), [terminal?.markets]);
   const filteredForex = useMemo(
-    () => (forexFilter === "all" ? forexPairs : forexPairs.filter((f) => f.subCategory === forexFilter)),
+    () => (forexFilter === "all" || forexFilter === "matrix" ? forexPairs : forexPairs.filter((f) => f.subCategory === forexFilter)),
     [forexFilter, forexPairs],
   );
+  const fxUsdRates = useMemo(() => {
+    const bySym = new Map(forexPairs.map((q) => [q.displaySymbol.toUpperCase(), q]));
+    const getUsdPer = (code: string): { now: number; prev: number } | null => {
+      if (code === "USD") return { now: 1, prev: 1 };
+      const direct = bySym.get(`${code}/USD`);
+      if (direct && direct.price > 0) {
+        const prev =
+          direct.previousClose && direct.previousClose > 0
+            ? direct.previousClose
+            : direct.changePercent != null
+              ? direct.price / (1 + direct.changePercent / 100)
+              : direct.price;
+        return { now: direct.price, prev };
+      }
+      const inv = bySym.get(`USD/${code}`);
+      if (inv && inv.price > 0) {
+        const prevInv =
+          inv.previousClose && inv.previousClose > 0
+            ? inv.previousClose
+            : inv.changePercent != null
+              ? inv.price / (1 + inv.changePercent / 100)
+              : inv.price;
+        return { now: 1 / inv.price, prev: 1 / prevInv };
+      }
+      return null;
+    };
+    const codes = ["USD", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD"] as const;
+    const map: Record<string, { now: number; prev: number }> = {};
+    for (const c of codes) {
+      const r = getUsdPer(c);
+      if (r) map[c] = r;
+    }
+    return { map, bySym };
+  }, [forexPairs]);
   const rates = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "rate"), [terminal?.markets]);
   const heatmapItems = useMemo(() => {
     const all = (terminal?.markets ?? []).filter((m) => m.category !== "rate");
@@ -692,7 +807,10 @@ export function TerminalPage() {
       { code: "EQUITIES", label: "Preset: Equities, Heatmap & Calendars", hint: "Layout", run: () => applyPreset("equities") },
       { code: "TRADER", label: "Preset: Trader Desk", hint: "Layout", run: () => applyPreset("trader") },
       { code: "MACRO", label: "Preset: Macro & Risk", hint: "Layout", run: () => applyPreset("macro") },
+      { code: "DESKTV", label: "Preset: Desk + Live Financial TV", hint: "Layout", run: () => applyPreset("tv") },
       { code: "CORE", label: "Preset: Bitcoin Core", hint: "Layout", run: () => applyPreset("core") },
+      { code: "ZEN", label: "Toggle Zen Fullscreen Mode (F)", hint: "View", run: () => setZenMode((v) => !v) },
+      { code: "HELP", label: "Keyboard Shortcuts Cheat-Sheet (?)", hint: "Help", run: () => setHelpOpen(true) },
       { code: "BENTO", label: "Toggle Bento Auto-Fit ON/OFF", hint: "Layout", run: () => setAutoFit((v) => !v) },
       { code: "RESET", label: "Reset default workspace", hint: "Layout", run: () => applyPreset("full") },
       ...(terminal?.markets ?? []).map((q) => ({
@@ -849,7 +967,7 @@ export function TerminalPage() {
           <>
             <div className="t-btc-head">
               <div className="t-btc-head__left">
-                <div className="t-btc-price">
+                <div className={`t-btc-price${btcTickFlash ? ` is-tick-${btcTickFlash}` : ""}`}>
                   {quoteUnit === "sats" && satsPerUsd
                     ? `${satsPerUsd.toLocaleString("en-US")} sats / $1`
                     : price
@@ -907,9 +1025,10 @@ export function TerminalPage() {
             >
               <input
                 type="text"
+                list="terminal-symbol-list"
                 className="t-country-search"
                 aria-label="Symbol ticker"
-                placeholder="Ticker (NVDA, AAPL, EURUSD=X, GC=F…)"
+                placeholder="Ticker (NVDA, AAPL, GC=F, EURUSD=X…)"
                 value={symbolInput}
                 onChange={(e) => setSymbolInput(e.target.value.toUpperCase())}
               />
@@ -932,7 +1051,7 @@ export function TerminalPage() {
                 <strong>{symbolChart?.symbol ?? activeSymbol}</strong>
                 <span className="t-sym-price">
                   {displayPrice != null
-                    ? `${displayCurrency === "USD" ? "$" : ""}${displayPrice.toLocaleString("en-US", { minimumFractionDigits: displayPrice >= 50 ? 2 : 4, maximumFractionDigits: displayPrice >= 50 ? 2 : 4 })}`
+                    ? formatChartPriceInUnit(displayPrice, displayCurrency, quoteUnit, btcPriceUsd)
                     : "—"}
                 </span>
                 {displayChange != null && (
@@ -970,10 +1089,16 @@ export function TerminalPage() {
                 mode={symbolChartMode}
                 positive={positive}
                 currency={displayCurrency}
+                range={symbolRange}
+                previousClose={symbolChart.previousClose}
+                quoteUnit={quoteUnit}
+                btcPriceUsd={btcPriceUsd}
               />
+            ) : symbolChartLoading ? (
+              <div className="t-sym-chart t-skeleton-box" aria-label={`Loading ${activeSymbol} chart`} />
             ) : (
               <p className="t-muted-note">
-                {symbolChartLoading ? `Loading ${activeSymbol} chart…` : symbolChartError ?? `Enter any stock, ETF, FX, or futures symbol.`}
+                {symbolChartError ?? `Enter any stock, ETF, FX, or futures symbol.`}
               </p>
             )}
           </>
@@ -985,10 +1110,12 @@ export function TerminalPage() {
         const tiles = heatmapItems.slice(0, cap);
         const heatClass = (chg: number | null) => {
           if (chg == null) return "is-heat-flat";
-          if (chg >= 2.5) return "is-heat-up-2";
-          if (chg > 0) return "is-heat-up-1";
-          if (chg <= -2.5) return "is-heat-dn-2";
-          if (chg < 0) return "is-heat-dn-1";
+          if (chg >= 3) return "is-heat-up-3";
+          if (chg >= 1.5) return "is-heat-up-2";
+          if (chg >= 0.35) return "is-heat-up-1";
+          if (chg <= -3) return "is-heat-dn-3";
+          if (chg <= -1.5) return "is-heat-dn-2";
+          if (chg <= -0.35) return "is-heat-dn-1";
           return "is-heat-flat";
         };
         return (
@@ -1020,63 +1147,197 @@ export function TerminalPage() {
                     key={q.symbol}
                     type="button"
                     className={`t-heat-tile ${heatClass(q.changePercent)}${activeSymbol === q.symbol ? " is-selected" : ""}`}
-                    title={`${q.name} (${formatMarketNumber(q)}) — click to chart`}
-                    onClick={() => selectSymbol(q.symbol)}
+                    title={`${q.name} (${formatMarketNumber(q)}) — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
+                    onClick={() => handleQuoteClick(q)}
+                    onDoubleClick={() => setInspectedQuote(q)}
                   >
                     <strong>{q.displaySymbol}</strong>
                     <span>{q.changePercent == null ? "—" : formatPercent(q.changePercent)}</span>
+                    {(wideGrid || isExpanded) && <small>{formatMarketNumber(q)}</small>}
                   </button>
                 ))}
               </div>
+            ) : terminalLoading ? (
+              <div className="t-heatmap-grid">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="t-heat-tile t-skeleton-box" aria-hidden="true" />
+                ))}
+              </div>
             ) : (
-              <p className="t-muted-note">{terminalLoading ? "Loading heatmap…" : "Market quotes syncing…"}</p>
+              <p className="t-muted-note">Market quotes syncing…</p>
             )}
           </>
         );
       }
 
       case "forex": {
-        const fxCap = showAll || isExpanded || forexFilter !== "all" ? filteredForex.length : wideGrid ? 10 : 4;
+        const fxCap = showAll || isExpanded || forexFilter !== "all" ? filteredForex.length : wideGrid ? 12 : 4;
         const visibleFx = filteredForex.slice(0, fxCap);
+        const matrixCodes = (wideGrid || isExpanded
+          ? ["USD", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD"]
+          : ["USD", "EUR", "GBP", "JPY", "CHF"]) as readonly string[];
+        const fxHeatClass = (chg: number | null) => {
+          if (chg == null) return "is-heat-flat";
+          if (chg >= 0.75) return "is-heat-up-3";
+          if (chg >= 0.25) return "is-heat-up-2";
+          if (chg > 0.03) return "is-heat-up-1";
+          if (chg <= -0.75) return "is-heat-dn-3";
+          if (chg <= -0.25) return "is-heat-dn-2";
+          if (chg < -0.03) return "is-heat-dn-1";
+          return "is-heat-flat";
+        };
+        const formatFxPips = (q: TerminalMarketQuote): string | null => {
+          const prev =
+            q.previousClose && q.previousClose > 0
+              ? q.previousClose
+              : q.changePercent != null
+                ? q.price / (1 + q.changePercent / 100)
+                : null;
+          if (prev == null || !Number.isFinite(prev)) return null;
+          const diff = q.price - prev;
+          const isJpyOrLarge = q.displaySymbol.includes("JPY") || q.price >= 20;
+          if (isJpyOrLarge) {
+            const pips = diff * (q.price >= 500 ? 1 : 100);
+            return `${pips >= 0 ? "+" : ""}${Math.round(pips)}${q.price >= 500 ? "" : "p"}`;
+          }
+          const pips = Math.round(diff * 10_000);
+          return `${pips >= 0 ? "+" : ""}${pips}p`;
+        };
+        const hasMatrixData = Object.keys(fxUsdRates.map).length >= 3;
         return (
           <>
             <div className="t-mini-bar">
               <div className="t-filter-pills" role="group" aria-label="Filter forex pairs">
                 {([
-                  ["all", "All"],
+                  ["matrix", "Matrix"],
                   ["major", "Majors"],
+                  ["cross", "Cross"],
                   ["latam", "LatAm"],
+                  ["all", `All (${forexPairs.length})`],
                 ] as const).map(([key, label]) => (
                   <button key={key} type="button" aria-pressed={forexFilter === key} onClick={() => setForexFilter(key)}>
                     {label}
                   </button>
                 ))}
               </div>
-              {(filteredForex.length > fxCap || showAll) && (
+              {forexFilter !== "matrix" && (filteredForex.length > fxCap || showAll) && (
                 <button type="button" className="t-more-btn" onClick={() => toggleShowAll("forex")}>
                   {showAll ? "Compact" : `+${filteredForex.length - fxCap}`}
                 </button>
               )}
             </div>
-            <div className="t-quote-list">
-              {visibleFx.length ? visibleFx.map((q) => (
-                <button
-                  key={q.symbol}
-                  type="button"
-                  className="t-quote-row t-quote-row--btn"
-                  onClick={() => selectSymbol(q.symbol)}
-                  onDoubleClick={() => setInspectedQuote(q)}
-                  title="Click to load in Chart · Double-click for DES"
+            {forexFilter === "matrix" ? (
+              hasMatrixData ? (
+                <div
+                  className="t-fx-matrix"
+                  style={{ "--fx-cols": String(matrixCodes.length) } as CSSProperties}
+                  role="grid"
+                  aria-label="Forex cross-rates heatmap matrix"
                 >
-                  <span className="t-quote-row__sym">{q.displaySymbol}</span>
-                  <span className="t-quote-row__name">{q.name}</span>
-                  <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
-                  <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
-                    {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
-                  </span>
-                </button>
-              )) : <p className="t-muted-note">{terminalLoading ? "Loading forex pairs…" : "Forex quotes unavailable"}</p>}
-            </div>
+                  <div className="t-fx-corner" aria-hidden="true">FX</div>
+                  {matrixCodes.map((quoteCode) => (
+                    <div key={`h-${quoteCode}`} className="t-fx-hdr" role="columnheader">{quoteCode}</div>
+                  ))}
+                  {matrixCodes.map((baseCode) => (
+                    <div key={`r-${baseCode}`} className="t-fx-row-wrap" role="row">
+                      <div className="t-fx-hdr" role="rowheader">{baseCode}</div>
+                      {matrixCodes.map((quoteCode) => {
+                        if (baseCode === quoteCode) {
+                          return (
+                            <div key={`${baseCode}-${quoteCode}`} className="t-fx-cell is-diag" aria-hidden="true">
+                              {baseCode}
+                            </div>
+                          );
+                        }
+                        const pairLabel = `${baseCode}/${quoteCode}`;
+                        const direct = fxUsdRates.bySym.get(pairLabel);
+                        const baseR = fxUsdRates.map[baseCode];
+                        const quoteR = fxUsdRates.map[quoteCode];
+                        const rate = direct?.price ?? (baseR && quoteR ? baseR.now / quoteR.now : null);
+                        const chg =
+                          direct?.changePercent ??
+                          (baseR && quoteR && baseR.prev > 0 && quoteR.prev > 0
+                            ? Number((((baseR.now / quoteR.now - baseR.prev / quoteR.prev) / (baseR.prev / quoteR.prev)) * 100).toFixed(2))
+                            : null);
+                        const yahooSym = `${baseCode}${quoteCode}=X`;
+                        const rateStr =
+                          rate == null
+                            ? "—"
+                            : rate >= 50
+                              ? rate.toFixed(wideGrid || isExpanded ? 2 : 1)
+                              : rate.toFixed(wideGrid || isExpanded ? 4 : 3);
+                        const syntheticQuote: TerminalMarketQuote = direct ?? {
+                          symbol: yahooSym,
+                          displaySymbol: pairLabel,
+                          name: `${baseCode} / ${quoteCode} Cross`,
+                          category: "forex",
+                          subCategory: "cross",
+                          sector: "Forex",
+                          price: rate ?? 0,
+                          changePercent: chg,
+                          currency: "FX",
+                          delayed: true,
+                        };
+                        return (
+                          <button
+                            key={pairLabel}
+                            type="button"
+                            className={`t-fx-cell ${fxHeatClass(chg)}${activeSymbol === yahooSym ? " is-selected" : ""}`}
+                            title={`${pairLabel}: ${rate != null ? (rate >= 50 ? rate.toFixed(2) : rate.toFixed(4)) : "—"} (${chg != null ? formatPercent(chg) : "—"}) — Click to ${hasSymbolChart ? "chart" : "inspect"}, dbl-click for DES`}
+                            onClick={() => handleQuoteClick(syntheticQuote)}
+                            onDoubleClick={() => setInspectedQuote(syntheticQuote)}
+                          >
+                            <strong>{rateStr}</strong>
+                            <span>{chg == null ? "—" : `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              ) : terminalLoading ? (
+                <div className="t-skeleton-rows" aria-hidden="true"><i /><i /><i /><i /></div>
+              ) : (
+                <p className="t-muted-note">Forex matrix syncing…</p>
+              )
+            ) : (
+              <div className="t-quote-list">
+                {visibleFx.length ? visibleFx.map((q) => {
+                  const pips = formatFxPips(q);
+                  const hasRange = q.dayLow != null && q.dayHigh != null && q.dayHigh > q.dayLow;
+                  const rangePos = hasRange
+                    ? Math.max(0, Math.min(100, ((q.price - q.dayLow!) / (q.dayHigh! - q.dayLow!)) * 100))
+                    : null;
+                  return (
+                    <button
+                      key={q.symbol}
+                      type="button"
+                      className="t-quote-row t-quote-row--btn t-quote-row--fx"
+                      onClick={() => handleQuoteClick(q)}
+                      onDoubleClick={() => setInspectedQuote(q)}
+                      title={`${q.name}${hasRange ? ` · Day ${q.dayLow!.toFixed(q.price >= 50 ? 2 : 4)}–${q.dayHigh!.toFixed(q.price >= 50 ? 2 : 4)}` : ""} — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
+                    >
+                      <span className="t-quote-row__sym">{q.displaySymbol}</span>
+                      {hasRange && (wideGrid || isExpanded) ? (
+                        <span className="t-fx-range" aria-hidden="true">
+                          <small>{q.dayLow!.toFixed(q.price >= 50 ? 2 : 4)}</small>
+                          <span className="t-fx-range__bar"><i style={{ left: `${rangePos}%` }} /></span>
+                          <small>{q.dayHigh!.toFixed(q.price >= 50 ? 2 : 4)}</small>
+                        </span>
+                      ) : (
+                        <span className="t-quote-row__name">{pips ? `${pips} · ${q.name}` : q.name}</span>
+                      )}
+                      <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
+                      <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
+                        {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
+                      </span>
+                    </button>
+                  );
+                }) : terminalLoading ? (
+                  <div className="t-skeleton-rows" aria-hidden="true"><i /><i /><i /><i /></div>
+                ) : <p className="t-muted-note">Forex quotes unavailable</p>}
+              </div>
+            )}
           </>
         );
       }
@@ -1120,7 +1381,14 @@ export function TerminalPage() {
                         key={`${e.symbol}-${e.date}`}
                         type="button"
                         className="t-country-row t-cal-cols t-country-row--btn"
-                        onClick={() => selectSymbol(e.symbol)}
+                        onClick={() => {
+                          selectSymbol(e.symbol);
+                          if (!hasSymbolChart) jumpToPanel("symbol-chart");
+                          else {
+                            setChartPulse(true);
+                            window.setTimeout(() => setChartPulse(false), 750);
+                          }
+                        }}
                         title={`Click to chart ${e.symbol}`}
                       >
                         <span className="t-country-row__name">
@@ -1217,6 +1485,15 @@ export function TerminalPage() {
                         <span>{a.size.toFixed(2)}</span>
                       </div>
                     ))}
+                    {ob.spreadUsd != null && (
+                      <div className="t-book-spread" title="Best ask minus best bid spread">
+                        <span>Spread</span>
+                        <strong>
+                          ${ob.spreadUsd.toFixed(2)}
+                          {ob.bids[0]?.price ? ` · ${((ob.spreadUsd / ob.bids[0].price) * 10_000).toFixed(1)}bp` : ""}
+                        </strong>
+                      </div>
+                    )}
                     {ob.bids.slice(0, depthLevels).map((b, i) => (
                       <div key={`b-${i}`} className="t-book-row t-book-row--bid">
                         <div className="t-book-row__fill" style={{ width: `${Math.min(100, (b.size / maxBid) * 100)}%` }} />
@@ -1396,7 +1673,14 @@ export function TerminalPage() {
             ) : (
               <div className="t-quote-list">
                 {spotEtfs.length ? spotEtfs.map((q) => (
-                  <button key={q.symbol} type="button" className="t-quote-row t-quote-row--btn" onClick={() => setInspectedQuote(q)}>
+                  <button
+                    key={q.symbol}
+                    type="button"
+                    className="t-quote-row t-quote-row--btn"
+                    onClick={() => handleQuoteClick(q)}
+                    onDoubleClick={() => setInspectedQuote(q)}
+                    title={`${q.name} — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
+                  >
                     <span className="t-quote-row__sym">{q.displaySymbol}</span>
                     <span className="t-quote-row__name">{q.name}</span>
                     <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
@@ -1404,7 +1688,9 @@ export function TerminalPage() {
                       {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
                     </span>
                   </button>
-                )) : <p className="t-muted-note">{terminalLoading ? "Loading US Spot BTC ETFs…" : "ETF quotes unavailable"}</p>}
+                )) : terminalLoading ? (
+                  <div className="t-skeleton-rows" aria-hidden="true"><i /><i /><i /><i /></div>
+                ) : <p className="t-muted-note">ETF quotes unavailable</p>}
               </div>
             )}
           </>
@@ -1415,7 +1701,14 @@ export function TerminalPage() {
         return (
           <div className="t-quote-list">
             {indices.length ? indices.map((q) => (
-              <button key={q.symbol} type="button" className="t-quote-row t-quote-row--btn" onClick={() => setInspectedQuote(q)}>
+              <button
+                key={q.symbol}
+                type="button"
+                className="t-quote-row t-quote-row--btn"
+                onClick={() => handleQuoteClick(q)}
+                onDoubleClick={() => setInspectedQuote(q)}
+                title={`${q.name} — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
+              >
                 <span className="t-quote-row__sym">{q.displaySymbol}</span>
                 <span className="t-quote-row__name">{q.name}</span>
                 <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
@@ -1423,7 +1716,9 @@ export function TerminalPage() {
                   {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
                 </span>
               </button>
-            )) : <p className="t-muted-note">{terminalLoading ? "Loading global indices…" : "Indices unavailable"}</p>}
+            )) : terminalLoading ? (
+              <div className="t-skeleton-rows" aria-hidden="true"><i /><i /><i /><i /></div>
+            ) : <p className="t-muted-note">Indices unavailable</p>}
           </div>
         );
 
@@ -1652,7 +1947,14 @@ export function TerminalPage() {
             </div>
             <div className="t-quote-list">
               {visibleCommodities.length ? visibleCommodities.map((q) => (
-                <button key={q.symbol} type="button" className="t-quote-row t-quote-row--btn" onClick={() => setInspectedQuote(q)}>
+                <button
+                  key={q.symbol}
+                  type="button"
+                  className="t-quote-row t-quote-row--btn"
+                  onClick={() => handleQuoteClick(q)}
+                  onDoubleClick={() => setInspectedQuote(q)}
+                  title={`${q.name} — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
+                >
                   <span className="t-quote-row__sym">{q.displaySymbol}</span>
                   <span className="t-quote-row__name">{q.name}</span>
                   <span className="t-quote-row__price">{formatMarketNumber(q)}</span>
@@ -1660,7 +1962,9 @@ export function TerminalPage() {
                     {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
                   </span>
                 </button>
-              )) : <p className="t-muted-note">{terminalLoading ? "Loading commodities…" : "Commodities unavailable"}</p>}
+              )) : terminalLoading ? (
+                <div className="t-skeleton-rows" aria-hidden="true"><i /><i /><i /><i /></div>
+              ) : <p className="t-muted-note">Commodities unavailable</p>}
             </div>
           </>
         );
@@ -1713,6 +2017,7 @@ export function TerminalPage() {
               >
                 <input
                   type="text"
+                  list="terminal-symbol-list"
                   className="t-country-search"
                   aria-label="Add stock to watchlist"
                   placeholder="+ Follow ticker (SPY, MELI, AMD…)"
@@ -1725,6 +2030,7 @@ export function TerminalPage() {
             <div className="t-quote-list">
               {visibleStocks.length ? visibleStocks.map((q) => {
                 const isStarred = watchlist.includes(q.displaySymbol.toUpperCase()) || watchlist.includes(q.symbol.toUpperCase());
+                const failedLookup = Boolean(customQuoteFailed[q.displaySymbol.toUpperCase()]);
                 return (
                   <div key={q.symbol} className="t-quote-row t-quote-row--watch">
                     <button
@@ -1738,20 +2044,24 @@ export function TerminalPage() {
                     <button
                       type="button"
                       className="t-quote-row__hit"
-                      onClick={() => selectSymbol(q.symbol)}
+                      onClick={() => handleQuoteClick(q)}
                       onDoubleClick={() => setInspectedQuote(q)}
-                      title={`${q.name} — click to chart, double-click for DES`}
+                      title={`${q.name} — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
                     >
                       <span className="t-quote-row__sym">{q.displaySymbol}</span>
-                      <span className="t-quote-row__name">{q.name}</span>
-                      <span className="t-quote-row__price">{Number.isFinite(q.price) ? formatMarketNumber(q) : "…"}</span>
+                      <span className="t-quote-row__name">{failedLookup ? "Ticker not found" : q.name}</span>
+                      <span className="t-quote-row__price">
+                        {Number.isFinite(q.price) ? formatMarketNumber(q) : failedLookup ? "N/A" : "…"}
+                      </span>
                       <span className={`t-quote-row__chg${q.changePercent == null ? "" : q.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
                         {q.changePercent == null ? "—" : formatPercent(q.changePercent)}
                       </span>
                     </button>
                   </div>
                 );
-              }) : <p className="t-muted-note">{terminalLoading ? "Loading stocks…" : "Add any ticker above to follow."}</p>}
+              }) : terminalLoading ? (
+                <div className="t-skeleton-rows" aria-hidden="true"><i /><i /><i /><i /></div>
+              ) : <p className="t-muted-note">Add any ticker above to follow.</p>}
             </div>
           </>
         );
@@ -2103,76 +2413,106 @@ export function TerminalPage() {
     }
   };
 
+  const syncClockLabel = useMemo(() => {
+    if (!terminal?.updatedAt) return null;
+    const d = new Date(terminal.updatedAt);
+    if (!Number.isFinite(d.getTime())) return null;
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }, [terminal?.updatedAt]);
+
+  const symbolSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ symbol: string; label: string }> = [];
+    for (const q of terminal?.markets ?? []) {
+      if (seen.has(q.symbol)) continue;
+      seen.add(q.symbol);
+      out.push({ symbol: q.symbol, label: `${q.displaySymbol} — ${q.name}` });
+    }
+    for (const [sym, label] of [
+      ["BTC-USD", "BTC — Bitcoin USD"],
+      ["ETH-USD", "ETH — Ethereum USD"],
+      ["SOL-USD", "SOL — Solana USD"],
+      ["SPY", "SPY — SPDR S&P 500 ETF"],
+      ["QQQ", "QQQ — Invesco Nasdaq-100 ETF"],
+      ["MELI", "MELI — MercadoLibre"],
+    ] as const) {
+      if (!seen.has(sym)) out.push({ symbol: sym, label });
+    }
+    return out;
+  }, [terminal?.markets]);
+
   return (
     <div
       className="public-site terminal-shell"
       data-terminal-skin={skin}
       data-viewport-fit={totalGridRows <= 4 && !drawerOpen ? "true" : "false"}
+      data-grid-rows={String(totalGridRows)}
+      data-zen={zenMode ? "true" : "false"}
     >
       <a className="skip-link" href="#terminal-grid">Skip to terminal</a>
-      <SiteHeader />
+      {!zenMode && <SiteHeader />}
 
-      {/* Top Live Ticker Tape */}
+      {/* Top Live Ticker Tape (Interactive 1-click navigation) */}
       <div className="terminal-ribbon" aria-label="Live market ticker ribbon">
         <div className="terminal-ribbon__inner">
-          <span className="ribbon-item ribbon-item--accent">
+          <button type="button" className="ribbon-item ribbon-item--accent ribbon-item--btn" onClick={() => jumpToPanel("btc-chart")} title="Jump to BTC Live Market">
             <span>BTC/{currency}</span>
             <strong>{price ? formatPrice(price.price, currency) : "—"}</strong>
             {price && <em className={price.change24h >= 0 ? "is-positive" : "is-negative"}>{formatPercent(price.change24h)}</em>}
-          </span>
+          </button>
           <i className="ribbon-sep" aria-hidden="true" />
-          <span className="ribbon-item">
+          <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => jumpToPanel("macro-gdp")} title="Compare BTC Market Cap vs World Economies">
             <span>MCAP</span>
             <strong>{formatCompactMoney(terminal?.btcMarketCapUsd)}</strong>
-          </span>
-          <span className="ribbon-item">
+          </button>
+          <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => jumpToPanel("onchain")} title="Jump to Bitcoin On-Chain & Mempool">
             <span>FEES</span>
             <strong>{terminal?.network ? `${terminal.network.fees.fastest} sat/vB` : "—"}</strong>
-          </span>
-          <span className="ribbon-item">
+          </button>
+          <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => jumpToPanel("onchain")} title="Jump to Bitcoin Block Height">
             <span>BLOCK</span>
             <strong>{terminal?.network ? `#${terminal.network.blockHeight.toLocaleString("en-US")}` : "—"}</strong>
-          </span>
-          <span className="ribbon-item">
+          </button>
+          <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => jumpToPanel("derivatives")} title="Jump to Perpetual Funding & Open Interest">
             <span>FUNDING</span>
             <strong className={terminal?.derivatives ? (terminal.derivatives.fundingRate >= 0 ? "is-positive" : "is-negative") : ""}>
               {terminal?.derivatives ? `${(terminal.derivatives.fundingRate * 100).toFixed(4)}%` : "—"}
             </strong>
-          </span>
+          </button>
           <i className="ribbon-sep" aria-hidden="true" />
           {spx && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => handleQuoteClick(spx)} title="Click to chart / inspect S&P 500">
               <span>SPX</span>
               <strong>{formatMarketNumber(spx)}</strong>
               {spx.changePercent != null && <em className={spx.changePercent >= 0 ? "is-positive" : "is-negative"}>{formatPercent(spx.changePercent)}</em>}
-            </span>
+            </button>
           )}
           {gold && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => handleQuoteClick(gold)} title="Click to chart / inspect Gold Futures">
               <span>GOLD</span>
               <strong>{formatMarketNumber(gold)}</strong>
-            </span>
+            </button>
           )}
           {wti && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => handleQuoteClick(wti)} title="Click to chart / inspect WTI Crude">
               <span>WTI</span>
               <strong>{formatMarketNumber(wti)}</strong>
-            </span>
+            </button>
           )}
           {wheat && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => handleQuoteClick(wheat)} title="Click to chart / inspect Wheat">
               <span>WHEAT</span>
               <strong>{formatMarketNumber(wheat)}</strong>
-            </span>
+            </button>
           )}
           {dxy && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => handleQuoteClick(dxy)} title="Click to chart / inspect DXY">
               <span>DXY</span>
               <strong>{dxy.price.toFixed(2)}</strong>
-            </span>
+            </button>
           )}
           {chokepoints.length > 0 && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => jumpToPanel("geopolitics")} title="Jump to Maritime Trade Chokepoints">
               <span>ROUTES</span>
               <strong className={disruptedRoutesCount > 0 ? "is-negative" : watchRoutesCount > 0 ? "is-warn" : "is-positive"}>
                 {disruptedRoutesCount > 0
@@ -2181,53 +2521,65 @@ export function TerminalPage() {
                     ? `${watchRoutesCount} WATCH`
                     : `${chokepoints.length}/${chokepoints.length} CLEAR`}
               </strong>
-            </span>
+            </button>
           )}
           {securityCounts && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => jumpToPanel("security")} title="Jump to Cyber, AI Threats & Hacks">
               <span>SEC</span>
               <strong className={securityCounts.critical > 0 ? "is-negative" : "is-positive"}>
                 {securityCounts.critical} CRIT · {securityCounts.aiThreat} AI
               </strong>
-            </span>
+            </button>
           )}
           {terminal?.sentiment && (
-            <span className="ribbon-item">
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => jumpToPanel("macro-gdp")} title="Jump to Macro & Fear & Greed">
               <span>F&amp;G</span>
               <strong>{terminal.sentiment.value} {terminal.sentiment.label}</strong>
-            </span>
+            </button>
           )}
         </div>
       </div>
 
-      {/* Workspace Controls */}
+      {/* Workspace Controls — streamlined single-row on desktop, compact collapsible bar on mobile */}
       <div className="terminal-bar">
         <div className="terminal-bar__inner">
           <div className="terminal-bar__left">
-            <h1 className="terminal-title">PRICEB.TC Terminal</h1>
-            <span className="terminal-badge">{live ? "● LIVE" : "SYNCING"}</span>
+            <h1 className="terminal-title">Terminal</h1>
+            <span className="terminal-badge" title={syncClockLabel ? `Last feed sync ${syncClockLabel}` : "Live SSE feed"}>
+              {live ? "● LIVE" : "SYNC"}
+            </span>
             <div className="terminal-presets" role="group" aria-label="Workspace presets">
-              {(Object.keys(PRESETS) as PresetId[]).map((key) => (
+              {(Object.keys(PRESETS) as PresetId[]).map((key, idx) => (
                 <button
                   key={key}
                   type="button"
                   aria-pressed={preset === key}
+                  title={`Switch to ${PRESETS[key].label} preset (key ${idx + 1})`}
                   onClick={() => applyPreset(key)}
                 >
                   {PRESETS[key].label}
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              className="terminal-btn terminal-mobile-tools-btn"
+              aria-expanded={mobileToolsOpen}
+              onClick={() => setMobileToolsOpen((v) => !v)}
+              title="Toggle units, themes & layout tools"
+            >
+              ⚙
+            </button>
           </div>
 
-          <div className="terminal-bar__right">
+          <div className={`terminal-bar__right${mobileToolsOpen ? " is-open" : ""}`}>
             <button
               type="button"
               className="terminal-cmd-trigger"
               onClick={() => { setCmdOpen(true); setCmdQuery(""); setCmdIndex(0); }}
               title="Open keyboard-first Command Line (Ctrl+K or `)"
             >
-              <span>&gt;_ Cmd</span>
+              <span>&gt;_</span>
               <kbd>⌘K</kbd>
             </button>
             <div className="terminal-unit-toggle" role="group" aria-label="Quote denomination unit">
@@ -2241,25 +2593,44 @@ export function TerminalPage() {
                   type="button"
                   aria-pressed={quoteUnit === unitKey}
                   onClick={() => setQuoteUnit(unitKey)}
-                  title={`Price global markets, commodities & world GDP in ${label}`}
+                  title={`Price global markets, charts, commodities & world GDP in ${label}`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <div className="terminal-presets" role="group" aria-label="Terminal visual skin">
-              {SKIN_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={skin === opt.id}
-                  onClick={() => setSkin(opt.id)}
-                  title={`Switch terminal theme to ${opt.label}`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <label className="terminal-skin-select" title="Switch terminal visual skin">
+              <span className="sr-only">Terminal theme</span>
+              <select
+                aria-label="Terminal visual skin"
+                value={skin}
+                onChange={(e) => setSkin(e.target.value as TerminalSkin)}
+              >
+                {SKIN_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className={`terminal-btn${zenMode ? " terminal-btn--accent" : ""}`}
+              aria-pressed={zenMode}
+              onClick={() => setZenMode((v) => !v)}
+              title="Zen Fullscreen Mode — hide site navbar for maximum chart area (F)"
+            >
+              {zenMode ? "Exit Zen" : "Zen"}
+            </button>
+            <button
+              type="button"
+              className="terminal-btn"
+              onClick={() => void refreshTerminal()}
+              title={syncClockLabel ? `Refresh market feeds (last sync ${syncClockLabel} · key R)` : "Refresh market feeds (R)"}
+              aria-label="Refresh market feeds"
+            >
+              ↻{syncClockLabel ? ` ${syncClockLabel}` : ""}
+            </button>
             <button
               type="button"
               className={`terminal-btn${autoFit ? " terminal-btn--accent" : ""}`}
@@ -2267,7 +2638,7 @@ export function TerminalPage() {
               onClick={() => setAutoFit((v) => !v)}
               title="Automatically pack and fit Bento panels so every row fills 100% with zero dead gaps"
             >
-              Fit: {autoFit ? "ON" : "OFF"}
+              Fit
             </button>
             <button
               type="button"
@@ -2277,14 +2648,23 @@ export function TerminalPage() {
             >
               + Panels ({panels.length}/{ALL_PANEL_IDS.length})
             </button>
-            <button type="button" className="terminal-btn" onClick={() => void shareLayout()}>
+            <button type="button" className="terminal-btn" onClick={() => void shareLayout()} title="Copy shareable layout URL">
               {sharedCopied ? "Copied ✓" : "Share"}
             </button>
-            <button type="button" className="terminal-btn" onClick={() => applyPreset("full")}>
+            <button type="button" className="terminal-btn" onClick={() => applyPreset("full")} title="Reset workspace to Full Bento">
               Reset
             </button>
+            <button
+              type="button"
+              className="terminal-btn"
+              onClick={() => setHelpOpen((v) => !v)}
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+            >
+              ?
+            </button>
             <a className="terminal-sponsor-chip" href="/sponsors#claim">
-              Sponsor · <strong>$10 →</strong>
+              Sponsor <strong>$10</strong>
             </a>
           </div>
         </div>
@@ -2348,7 +2728,7 @@ export function TerminalPage() {
                 id={`panel-${item.id}`}
                 key={item.id}
                 style={panelStyle}
-                className={`t-panel${item.rows === 2 ? " is-tall" : ""}${focusedPanel === item.id ? " is-focused" : ""}${dragId === item.id ? " is-dragging" : ""}${dropTargetId === item.id ? " is-drop-target" : ""}${resizingId === item.id ? " is-resizing" : ""}${isMax ? " is-maximized" : ""}`}
+                className={`t-panel${item.rows === 2 ? " is-tall" : ""}${focusedPanel === item.id || (item.id === "symbol-chart" && chartPulse) ? " is-focused" : ""}${dragId === item.id ? " is-dragging" : ""}${dropTargetId === item.id ? " is-drop-target" : ""}${resizingId === item.id ? " is-resizing" : ""}${isMax ? " is-maximized" : ""}`}
                 aria-label={meta.title}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -2393,14 +2773,16 @@ export function TerminalPage() {
                     <span className="t-panel__tag">{meta.tag}</span>
                   </div>
                   <div className="t-panel__actions">
-                    <button type="button" data-desktop-only="true" onClick={() => nudgePanel(item.id, -1)} disabled={idx === 0} title="Move earlier" aria-label={`Move ${meta.title} up`}>↑</button>
-                    <button type="button" data-desktop-only="true" onClick={() => nudgePanel(item.id, 1)} disabled={idx === computedPanels.length - 1} title="Move later" aria-label={`Move ${meta.title} down`}>↓</button>
-                    <button type="button" data-desktop-only="true" onClick={() => cycleSize(item.id)} title="Cycle panel width (4 / 6 / 8 / 12 cols)" aria-label={`Resize width of ${meta.title}`}>
-                      {item.effectiveCols}/12
-                    </button>
-                    <button type="button" data-desktop-only="true" onClick={() => toggleHeight(item.id)} title="Toggle Bento height (1x normal / 2x tall)" aria-label={`Toggle height of ${meta.title}`}>
-                      {item.rows}H
-                    </button>
+                    <span className="t-panel__actions-extra">
+                      <button type="button" data-desktop-only="true" onClick={() => nudgePanel(item.id, -1)} disabled={idx === 0} title="Move earlier" aria-label={`Move ${meta.title} up`}>↑</button>
+                      <button type="button" data-desktop-only="true" onClick={() => nudgePanel(item.id, 1)} disabled={idx === computedPanels.length - 1} title="Move later" aria-label={`Move ${meta.title} down`}>↓</button>
+                      <button type="button" data-desktop-only="true" onClick={() => cycleSize(item.id)} title="Cycle panel width (4 / 6 / 8 / 12 cols)" aria-label={`Resize width of ${meta.title}`}>
+                        {item.effectiveCols}/12
+                      </button>
+                      <button type="button" data-desktop-only="true" onClick={() => toggleHeight(item.id)} title="Toggle Bento height (1x normal / 2x tall)" aria-label={`Toggle height of ${meta.title}`}>
+                        {item.rows}H
+                      </button>
+                    </span>
                     <button type="button" onClick={() => setMaximized(isMax ? null : item.id)} title={isMax ? "Restore panel" : "Maximize panel"} aria-label={isMax ? `Restore ${meta.title}` : `Maximize ${meta.title}`}>
                       {isMax ? "⤡" : "⤢"}
                     </button>
@@ -2429,8 +2811,8 @@ export function TerminalPage() {
 
         <details className="terminal-about" aria-labelledby="terminal-about-heading">
           <summary className="terminal-about__summary">
-            <span>
-              <strong>PRICEB.TC Terminal</strong> · 15 live modules · Drag headers to reorder · Press ⌘K / ` for commands · FAQ &amp; Docs ▾
+            <span className="terminal-about__summary-text">
+              <strong>PRICEB.TC Terminal</strong> · {ALL_PANEL_IDS.length} live modules · ⌘K commands · F Zen · ? shortcuts · FAQ ▾
             </span>
             <span className="terminal-about__summary-links">
               <a href="/bitcoin-bloomberg-terminal" onClick={(e) => e.stopPropagation()}>Guide</a>
@@ -2541,7 +2923,29 @@ export function TerminalPage() {
                 <strong>{inspectedQuote.displaySymbol}</strong>
                 <span>{inspectedQuote.name}</span>
               </div>
-              <button type="button" className="terminal-btn" onClick={() => setInspectedQuote(null)}>Close ×</button>
+              <div className="t-des-actions">
+                <button
+                  type="button"
+                  className="terminal-btn terminal-btn--accent"
+                  onClick={() => {
+                    selectSymbol(inspectedQuote.symbol);
+                    setInspectedQuote(null);
+                    jumpToPanel("symbol-chart");
+                  }}
+                >
+                  📈 Open in Chart
+                </button>
+                <button
+                  type="button"
+                  className="terminal-btn"
+                  onClick={() => toggleWatch(inspectedQuote.displaySymbol)}
+                >
+                  {watchlist.includes(inspectedQuote.displaySymbol.toUpperCase()) || watchlist.includes(inspectedQuote.symbol.toUpperCase())
+                    ? "★ Watching"
+                    : "☆ Watch"}
+                </button>
+                <button type="button" className="terminal-btn" onClick={() => setInspectedQuote(null)}>Close ×</button>
+              </div>
             </header>
             <div className="t-des-grid">
               <div className="t-stat">
@@ -2579,6 +2983,47 @@ export function TerminalPage() {
           </div>
         </div>
       )}
+
+      {/* Keyboard Shortcuts Cheat-Sheet Modal (?) */}
+      {helpOpen && (
+        <div className="t-modal-backdrop" role="dialog" aria-modal="true" aria-label="Terminal keyboard shortcuts" onClick={() => setHelpOpen(false)}>
+          <div className="t-des-modal" onClick={(e) => e.stopPropagation()}>
+            <header className="t-des-head">
+              <div>
+                <span className="t-panel__code">KEYS</span>
+                <strong>Keyboard Shortcuts &amp; Tips</strong>
+              </div>
+              <button type="button" className="terminal-btn" onClick={() => setHelpOpen(false)}>Close ×</button>
+            </header>
+            <div className="t-shortcuts-grid">
+              <div><kbd>⌘K</kbd> / <kbd>`</kbd> / <kbd>/</kbd><span>Open Command Palette (mnemonics, DES, CHART, skins)</span></div>
+              <div><kbd>1</kbd> – <kbd>6</kbd><span>Switch presets (Full, Equities, Trader, Macro, Desk+TV, Core)</span></div>
+              <div><kbd>F</kbd><span>Toggle Zen Fullscreen Mode (hide site header)</span></div>
+              <div><kbd>R</kbd><span>Refresh all live terminal market feeds</span></div>
+              <div><kbd>?</kbd><span>Toggle this shortcuts reference</span></div>
+              <div><kbd>Esc</kbd><span>Close modal, restore maximized panel, or exit Zen</span></div>
+              <div><kbd>Click</kbd><span>Load any stock, FX, commodity, ETF or heatmap tile into CHART</span></div>
+              <div><kbd>Dbl-Click</kbd><span>Open DES triple-unit (USD / BTC / SATS) asset inspector</span></div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Undo Toast when hiding a panel */}
+      {hiddenUndo && (
+        <div className="t-undo-toast" role="status" aria-live="polite">
+          <span>Hidden <strong>{PANEL_META[hiddenUndo.item.id].title}</strong></span>
+          <button type="button" className="terminal-btn terminal-btn--accent" onClick={undoHidePanel}>Undo</button>
+          <button type="button" className="t-undo-toast__close" aria-label="Dismiss" onClick={() => setHiddenUndo(null)}>×</button>
+        </div>
+      )}
+
+      {/* Shared ticker autocomplete list for CHART and Watchlist inputs */}
+      <datalist id="terminal-symbol-list">
+        {symbolSuggestions.map((item) => (
+          <option key={item.symbol} value={item.symbol}>{item.label}</option>
+        ))}
+      </datalist>
     </div>
   );
 }
