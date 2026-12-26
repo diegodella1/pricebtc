@@ -139,7 +139,7 @@ const MARKET_RSS_FEEDS = [
   { source: "Motley Fool", url: "https://www.fool.com/feeds/index.aspx", topic: "markets" as const },
   { source: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", topic: "markets" as const },
   { source: "CNBC", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258", topic: "markets" as const },
-  { source: "Yahoo Finance", url: "https://finance.yahoo.com/news/rssindex", topic: "markets" as const },
+  { source: "Yahoo Finance", url: "https://feeds.finance.yahoo.com/rss/2.0/headline?s=^GSPC,BTC-USD,NVDA&region=US&lang=en-US", topic: "markets" as const },
   { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/", topic: "markets" as const },
   { source: "Cointelegraph", url: "https://cointelegraph.com/rss", topic: "markets" as const },
 ];
@@ -267,14 +267,17 @@ export function assessTradeChokepoints(headlines: TerminalNewsItem[]): TradeChok
   });
 }
 
+const SPORTS_NOISE_PATTERN =
+  /\b(fc|afc|cf|sc|nba|nfl|nhl|mlb|ufc|f1|premier league|champions league|la liga|serie a|bundesliga|super bowl|world cup|playoffs|lakers|celtics|arsenal|chelsea|liverpool|manchester|aston villa|everton|leeds|hull city|barcelona|real madrid|win on 202\d)\b/i;
+
 export function classifyPredictionTopic(question: string): PredictionCategory {
-  if (/\b(bitcoin|btc|crypto|ethereum|eth|solana|sol|microstrategy|strategy|etf|stablecoin|memecoin)\b/i.test(question)) {
+  if (/\b(bitcoin|btc|crypto|ethereum|eth|solana|sol|microstrategy|strategy|etf|stablecoin|memecoin|satoshi|coinbase|binance)\b/i.test(question)) {
     return "crypto";
   }
-  if (/\b(fed|fomc|rate cut|rate hike|recession|inflation|cpi|gdp|tariff|s&p|nasdaq|gold|oil|treasury|dollar|powell)\b/i.test(question)) {
+  if (/\b(fed|fomc|interest rate|rate cut|rate hike|bps|recession|inflation|cpi|gdp|tariff|s&p|nasdaq|dow jones|gold|oil|treasury|dollar|powell|unemployment|yield|default|stock|ipo|bankruptcy|economy|economic|ai compan)\b/i.test(question)) {
     return "macro";
   }
-  if (/\b(war|ceasefire|iran|israel|ukraine|russia|china|taiwan|nato|trump|election|president|senate|congress|sanction|strait|hormuz|gaza)\b/i.test(question)) {
+  if (/\b(war|ceasefire|iran|iranian|israel|ukraine|russia|china|taiwan|nato|trump|election|president|senate|congress|sanction|strait|hormuz|gaza|cuba|cuban|strike|invade|regime|mandeb|suez|military|nuclear)\b/i.test(question)) {
     return "geopolitics";
   }
   return "other";
@@ -1290,13 +1293,23 @@ export class TerminalService {
             endDate?: string;
             events?: Array<{ slug?: string }>;
           };
-          const rows = await this.fetchJson<GammaMarket[]>(
-            "https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=40",
-            5_000,
-          );
-          const markets: PredictionMarketItem[] = [];
-          for (const row of Array.isArray(rows) ? rows : []) {
-            if (!row.question || !row.id) continue;
+          type GammaEvent = {
+            slug?: string;
+            markets?: GammaMarket[];
+          };
+          const tagSpecs: Array<{ tag: string; fallbackCategory: PredictionCategory }> = [
+            { tag: "economy", fallbackCategory: "macro" },
+            { tag: "finance", fallbackCategory: "macro" },
+            { tag: "crypto", fallbackCategory: "crypto" },
+            { tag: "geopolitics", fallbackCategory: "geopolitics" },
+          ];
+          const parseMarketRow = (
+            row: GammaMarket,
+            parentSlug?: string,
+            fallbackCategory?: PredictionCategory,
+          ): PredictionMarketItem | null => {
+            if (!row.question || !row.id) return null;
+            if (SPORTS_NOISE_PATTERN.test(row.question)) return null;
             let outcomes: unknown = row.outcomes;
             if (typeof outcomes === "string") {
               try {
@@ -1310,7 +1323,7 @@ export class TerminalService {
               const foundIdx = outcomes.findIndex(
                 (label) => typeof label === "string" && label.trim().toLowerCase() === "yes",
               );
-              if (foundIdx === -1) continue;
+              if (foundIdx === -1) return null;
               yesIndex = foundIdx;
             }
             let prices: unknown = row.outcomePrices;
@@ -1322,27 +1335,87 @@ export class TerminalService {
               }
             }
             const rawYes = Array.isArray(prices) ? Number(prices[yesIndex]) : Number.NaN;
-            if (!Number.isFinite(rawYes) || rawYes < 0 || rawYes > 1) continue;
+            if (!Number.isFinite(rawYes) || rawYes < 0 || rawYes > 1) return null;
             const yesPercent = Number((rawYes * 100).toFixed(1));
             const volume24hUsd = Number(row.volume24hr ?? 0);
             const liquidityUsd = Number(row.liquidityNum ?? row.liquidity ?? 0);
-            const eventSlug = row.events?.[0]?.slug || row.slug;
+            const eventSlug = parentSlug || row.events?.[0]?.slug || row.slug;
             const url = eventSlug
               ? `https://polymarket.com/event/${encodeURIComponent(eventSlug)}`
               : "https://polymarket.com";
-            markets.push({
+            const detected = classifyPredictionTopic(row.question);
+            return {
               id: String(row.id),
               question: row.question.trim(),
               url,
               yesPercent,
               volume24hUsd: Number.isFinite(volume24hUsd) ? Math.round(volume24hUsd) : 0,
               liquidityUsd: Number.isFinite(liquidityUsd) ? Math.round(liquidityUsd) : 0,
-              category: classifyPredictionTopic(row.question),
+              category: detected === "other" && fallbackCategory ? fallbackCategory : detected,
               endDate: row.endDate ?? null,
-            });
+            };
+          };
+
+          const tagResults = await Promise.all(
+            tagSpecs.map(async ({ tag, fallbackCategory }) => {
+              try {
+                const payload = await this.fetchJson<Array<GammaEvent & GammaMarket>>(
+                  `https://gamma-api.polymarket.com/events?active=true&closed=false&limit=8&order=volume24hr&ascending=false&tag_slug=${tag}`,
+                  5_000,
+                );
+                if (!Array.isArray(payload)) return [] as PredictionMarketItem[];
+                const picked: PredictionMarketItem[] = [];
+                for (const entry of payload) {
+                  if (Array.isArray(entry.markets) && entry.markets.length > 0) {
+                    const parsed = entry.markets
+                      .map((m) => parseMarketRow(m, entry.slug, fallbackCategory))
+                      .filter((m): m is PredictionMarketItem => m !== null);
+                    const live = parsed
+                      .filter((m) => m.yesPercent > 1 && m.yesPercent < 99)
+                      .sort((a, b) => b.volume24hUsd - a.volume24hUsd);
+                    const best = live[0] ?? parsed.sort((a, b) => b.volume24hUsd - a.volume24hUsd)[0];
+                    if (best) picked.push(best);
+                  } else {
+                    const direct = parseMarketRow(entry, undefined, fallbackCategory);
+                    if (direct) picked.push(direct);
+                  }
+                }
+                return picked;
+              } catch {
+                return [] as PredictionMarketItem[];
+              }
+            }),
+          );
+
+          const seen = new Set<string>();
+          const deduped: PredictionMarketItem[] = [];
+          const pushUnique = (item: PredictionMarketItem) => {
+            if (seen.has(item.id)) return;
+            seen.add(item.id);
+            deduped.push(item);
+          };
+
+          // Interleave categories so All view shows balanced Macro, Crypto & Geopolitics
+          const maxLen = Math.max(...tagResults.map((arr) => arr.length), 0);
+          for (let i = 0; i < maxLen; i += 1) {
+            for (const group of tagResults) {
+              if (group[i]) pushUnique(group[i]!);
+            }
           }
+
+          if (deduped.length === 0) {
+            const rows = await this.fetchJson<GammaMarket[]>(
+              "https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=40",
+              5_000,
+            );
+            for (const row of Array.isArray(rows) ? rows : []) {
+              const item = parseMarketRow(row);
+              if (item) pushUnique(item);
+            }
+          }
+
           return {
-            markets: markets.slice(0, 16),
+            markets: deduped.slice(0, 18),
             source: "polymarket",
             updatedAt: new Date(this.now()).toISOString(),
           };
@@ -1552,10 +1625,20 @@ export class TerminalService {
               }
             }),
           );
+          const seenTitles = new Set<string>();
+          const seenUrls = new Set<string>();
           return all
             .flat()
             .sort((a, b) => (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0))
-            .slice(0, 28);
+            .filter((item) => {
+              const normTitle = item.title.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 60);
+              const normUrl = item.url.toLowerCase();
+              if (seenUrls.has(normUrl) || (normTitle.length >= 16 && seenTitles.has(normTitle))) return false;
+              seenUrls.add(normUrl);
+              if (normTitle.length >= 16) seenTitles.add(normTitle);
+              return true;
+            })
+            .slice(0, 32);
         },
       );
     } catch {

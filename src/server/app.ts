@@ -157,7 +157,7 @@ function registerResponsePolicies(app: FastifyInstance): void {
     const frameSrcPolicy = isTerminal ? " frame-src https://www.youtube-nocookie.com https://www.youtube.com;" : "";
     reply.header(
       "Content-Security-Policy",
-      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; worker-src 'self'; manifest-src 'self';${frameSrcPolicy} frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
+      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://cloudflareinsights.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://static.cloudflareinsights.com; worker-src 'self'; manifest-src 'self';${frameSrcPolicy} frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
     );
     reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
     if (isRenderer) {

@@ -93,6 +93,8 @@ describe("TerminalService helpers", () => {
 
   it("classifies Polymarket prediction topics and parses public treasury & prediction endpoints", async () => {
     expect(classifyPredictionTopic("Will Bitcoin break $150k by December?")).toBe("crypto");
+    expect(classifyPredictionTopic("Will the Fed increase interest rates by 25 bps?")).toBe("macro");
+    expect(classifyPredictionTopic("US strike on Cuba by December 31?")).toBe("geopolitics");
     expect(classifyPredictionTopic("Will the Fed cut rates at the next FOMC meeting?")).toBe("macro");
     expect(classifyPredictionTopic("Will a ceasefire hold in Ukraine this quarter?")).toBe("geopolitics");
 

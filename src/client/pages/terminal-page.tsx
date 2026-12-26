@@ -48,7 +48,7 @@ const PANEL_META: Record<PanelId, { title: string; tag: string; mnemonic: string
   geopolitics: { title: "Geopolitics & Trade Routes", tag: "CHOKEPOINTS", mnemonic: "GEO", defaultCols: 3, defaultRows: 1 },
   "macro-gdp": { title: "World Economies (190+ Countries)", tag: "WORLD BANK", mnemonic: "GDP", defaultCols: 3, defaultRows: 1 },
   security: { title: "Cyber, AI Threats & Hacks", tag: "CISA / SEC", mnemonic: "SEC", defaultCols: 3, defaultRows: 1 },
-  indices: { title: "Global Indices", tag: "MACRO", mnemonic: "IDX", defaultCols: 3, defaultRows: 1 },
+  indices: { title: "Global Indices & Yields", tag: "IDX / RATES", mnemonic: "IDX", defaultCols: 3, defaultRows: 1 },
   commodities: { title: "Commodities Futures", tag: "XAU / OIL / AGRI", mnemonic: "CMD", defaultCols: 3, defaultRows: 1 },
   derivatives: { title: "Derivatives & Leverage", tag: "PERPS", mnemonic: "PERP", defaultCols: 3, defaultRows: 1 },
   onchain: { title: "Bitcoin On-Chain & Fees", tag: "MEMPOOL", mnemonic: "MEMP", defaultCols: 3, defaultRows: 1 },
@@ -163,7 +163,7 @@ const TERMINAL_FAQ = [
   },
   {
     q: "Is this Bitcoin finance terminal really free with no account?",
-    a: "Yes. All 15 terminal panels (including Prediction Markets, BTC Treasuries & Spot ETFs, Cyber/AI Threats & Hacks, Geopolitics & Trade Routes, and 190+ Countries Macro), custom drag-and-drop Bento layouts, USD/BTC/SATS quoting, presets, price alerts, and the underlying JSON endpoints (/api/terminal and /api/terminal/flow) are free with no sign-up or paywall.",
+    a: "Yes. All 19 terminal panels (including Interactive Multi-Symbol Chart, Market Heatmap, Stocks & Watchlist, Forex Cross-Rates Matrix, Nasdaq Earnings & IPOs, Financial Newswires, Live Financial TV, Prediction Markets, BTC Treasuries & Spot ETFs, Cyber/AI Threats & Hacks, Geopolitics & Trade Routes, and 190+ Countries Macro), custom drag-and-drop Bento layouts, USD/BTC/SATS quoting, presets, price alerts, and the underlying JSON endpoints (/api/terminal, /api/terminal/flow, /api/terminal/chart, /api/terminal/tv) are free with no sign-up or paywall.",
   },
   {
     q: "How do drag-and-drop and auto-resizing windows work?",
@@ -376,6 +376,8 @@ export function TerminalPage() {
   const [forexFilter, setForexFilter] = useState<"matrix" | "all" | "major" | "cross" | "latam">("matrix");
   const [calendarTab, setCalendarTab] = useState<"earnings" | "ipos">("earnings");
   const [newsSourceFilter, setNewsSourceFilter] = useState<string>("all");
+  const [tapePaused, setTapePaused] = useState(false);
+  const [pausedTrades, setPausedTrades] = useState<NonNullable<typeof flow>["trades"]>([]);
   const [expandedPanels, setExpandedPanels] = useState<Partial<Record<PanelId, boolean>>>({});
   const toggleShowAll = useCallback((id: PanelId) => {
     setExpandedPanels((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -748,7 +750,15 @@ export function TerminalPage() {
     if (heatmapFilter === "crypto") return all.filter((m) => m.subCategory === "crypto" || m.subCategory === "etf");
     if (heatmapFilter === "commodities") return all.filter((m) => m.category === "commodity");
     if (heatmapFilter === "forex") return all.filter((m) => m.category === "forex");
-    return all.filter((m) => m.category === "stock" || m.category === "commodity");
+    // Balanced multi-asset overview: flagship Stocks + Crypto proxies + Indices + Commodities
+    const priority = ["NVDA", "AAPL", "MSFT", "TSLA", "MSTR", "COIN", "IBIT", "XAU", "WTI", "SPX", "NDX", "GOOGL", "AMZN", "META", "AMD", "XAG", "EUR/USD", "BRENT"];
+    const rankOf = (sym: string) => {
+      const idx = priority.indexOf(sym);
+      return idx === -1 ? 999 : idx;
+    };
+    return [...all]
+      .filter((m) => m.category === "stock" || m.category === "commodity" || m.category === "index" || m.displaySymbol === "EUR/USD")
+      .sort((a, b) => rankOf(a.displaySymbol) - rankOf(b.displaySymbol));
   }, [heatmapFilter, terminal?.markets]);
   const watchlistQuotes = useMemo(() => {
     const map = new Map<string, TerminalMarketQuote>();
@@ -775,6 +785,7 @@ export function TerminalPage() {
   }, [newsSourceFilter, terminal?.news]);
   const spx = indices.find((i) => i.displaySymbol === "SPX");
   const dxy = indices.find((i) => i.displaySymbol === "DXY");
+  const us10y = rates.find((r) => r.displaySymbol === "US10Y");
   const gold = commodities.find((c) => c.displaySymbol === "XAU");
   const wti = commodities.find((c) => c.displaySymbol === "WTI");
   const wheat = commodities.find((c) => c.displaySymbol === "WHEAT");
@@ -1010,8 +1021,13 @@ export function TerminalPage() {
         const quoteMatch = (terminal?.markets ?? []).find(
           (m) => m.symbol.toUpperCase() === activeSymbol.toUpperCase() || m.displaySymbol.toUpperCase() === activeSymbol.toUpperCase(),
         );
+        const prettySym =
+          quoteMatch?.displaySymbol ??
+          (/^[A-Z]{6}=X$/.test(activeSymbol) ? `${activeSymbol.slice(0, 3)}/${activeSymbol.slice(3, 6)}` : symbolChart?.symbol ?? activeSymbol);
         const displayPrice = symbolChart?.price ?? quoteMatch?.price ?? null;
-        const displayChange = symbolChart?.changePercent ?? quoteMatch?.changePercent ?? null;
+        const displayChange = symbolRange === "1d" && quoteMatch?.changePercent != null
+          ? quoteMatch.changePercent
+          : symbolChart?.changePercent ?? quoteMatch?.changePercent ?? null;
         const displayCurrency = symbolChart?.currency ?? quoteMatch?.currency ?? "USD";
         const positive = (displayChange ?? 0) >= 0;
         return (
@@ -1048,14 +1064,16 @@ export function TerminalPage() {
             </form>
             <div className="t-mini-bar">
               <div className="t-sym-head">
-                <strong>{symbolChart?.symbol ?? activeSymbol}</strong>
+                <strong>{prettySym}</strong>
                 <span className="t-sym-price">
                   {displayPrice != null
                     ? formatChartPriceInUnit(displayPrice, displayCurrency, quoteUnit, btcPriceUsd)
                     : "—"}
                 </span>
                 {displayChange != null && (
-                  <em className={positive ? "is-positive" : "is-negative"}>{formatPercent(displayChange)}</em>
+                  <em className={positive ? "is-positive" : "is-negative"} title={`Change over ${symbolRange.toUpperCase()} timeframe`}>
+                    {formatPercent(displayChange)} <small>{symbolRange.toUpperCase()}</small>
+                  </em>
                 )}
               </div>
               <div className="t-filter-pills" role="group" aria-label="Chart range">
@@ -1075,12 +1093,19 @@ export function TerminalPage() {
               </div>
             </div>
             {isExpanded && (
-              <div className="t-filter-pills" role="group" aria-label="Quick chart symbols">
-                {QUICK_CHART_SYMBOLS.map((sym) => (
-                  <button key={sym} type="button" aria-pressed={activeSymbol === sym} onClick={() => selectSymbol(sym)}>
-                    {sym.replace("=X", "").replace("=F", "")}
-                  </button>
-                ))}
+              <div className="t-mini-bar">
+                <div className="t-filter-pills" role="group" aria-label="Quick chart symbols">
+                  {QUICK_CHART_SYMBOLS.map((sym) => (
+                    <button key={sym} type="button" aria-pressed={activeSymbol === sym} onClick={() => selectSymbol(sym)}>
+                      {sym.replace("=X", "").replace("=F", "")}
+                    </button>
+                  ))}
+                </div>
+                {symbolChart?.fiftyTwoWeekLow != null && symbolChart?.fiftyTwoWeekHigh != null && (
+                  <span className="t-mini-metric">
+                    52W {formatChartPriceInUnit(symbolChart.fiftyTwoWeekLow, displayCurrency, quoteUnit, btcPriceUsd)}–{formatChartPriceInUnit(symbolChart.fiftyTwoWeekHigh, displayCurrency, quoteUnit, btcPriceUsd)}
+                  </span>
+                )}
               </div>
             )}
             {symbolChart && symbolChart.points.length >= 2 ? (
@@ -1108,6 +1133,8 @@ export function TerminalPage() {
       case "heatmap": {
         const cap = showAll ? heatmapItems.length : isExpanded ? 18 : wideGrid ? 12 : 9;
         const tiles = heatmapItems.slice(0, cap);
+        const advancers = heatmapItems.filter((q) => (q.changePercent ?? 0) > 0).length;
+        const decliners = heatmapItems.filter((q) => (q.changePercent ?? 0) < 0).length;
         const heatClass = (chg: number | null) => {
           if (chg == null) return "is-heat-flat";
           if (chg >= 3) return "is-heat-up-3";
@@ -1134,11 +1161,18 @@ export function TerminalPage() {
                   </button>
                 ))}
               </div>
-              {(heatmapItems.length > cap || showAll) && (
-                <button type="button" className="t-more-btn" onClick={() => toggleShowAll("heatmap")}>
-                  {showAll ? "Compact" : `+${heatmapItems.length - cap}`}
-                </button>
-              )}
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                {heatmapItems.length > 0 && (
+                  <span className="t-mini-metric" title="Market breadth: advancing vs declining">
+                    <b className="is-positive">{advancers}▲</b> <b className="is-negative">{decliners}▼</b>
+                  </span>
+                )}
+                {(heatmapItems.length > cap || showAll) && (
+                  <button type="button" className="t-more-btn" onClick={() => toggleShowAll("heatmap")}>
+                    {showAll ? "Compact" : `+${heatmapItems.length - cap}`}
+                  </button>
+                )}
+              </div>
             </div>
             {tiles.length > 0 ? (
               <div className="t-heatmap-grid">
@@ -1449,13 +1483,14 @@ export function TerminalPage() {
         const maxAsk = Math.max(...(ob?.asks.map((a) => a.size) ?? [1]), 0.0001);
         const depthLevels = isExpanded ? 6 : 3;
         const tapeLimit = isExpanded ? 14 : 6;
+        const displayedTrades = tapePaused ? pausedTrades : (flow?.trades ?? []);
         return (
           <>
             <div className="t-premium-bar">
               <span>CB Premium</span>
               {flow?.coinbasePremiumUsd != null ? (
                 <strong className={flow.coinbasePremiumUsd >= 0 ? "is-positive" : "is-negative"}>
-                  {flow.coinbasePremiumUsd >= 0 ? "+" : ""}${flow.coinbasePremiumUsd.toFixed(2)} ({flow.coinbasePremiumPercent != null ? `${flow.coinbasePremiumPercent >= 0 ? "+" : ""}${flow.coinbasePremiumPercent.toFixed(2)}%` : ""})
+                  {flow.coinbasePremiumUsd >= 0 ? "+" : "-"}${Math.abs(flow.coinbasePremiumUsd).toFixed(2)} ({flow.coinbasePremiumPercent != null ? `${flow.coinbasePremiumPercent >= 0 ? "+" : ""}${flow.coinbasePremiumPercent.toFixed(2)}%` : ""})
                 </strong>
               ) : (
                 <span className="t-muted-note">Single venue</span>
@@ -1507,10 +1542,24 @@ export function TerminalPage() {
                 )}
               </div>
               <div className="t-tape-col">
-                <h4>Tape (≥$25k)</h4>
-                {flow?.trades?.length ? (
+                <div className="t-tape-col__head">
+                  <h4>Tape (≥$25k)</h4>
+                  <button
+                    type="button"
+                    className="t-more-btn"
+                    aria-pressed={tapePaused}
+                    title={tapePaused ? "Resume live whale tape" : "Pause whale tape to inspect prints"}
+                    onClick={() => {
+                      if (!tapePaused) setPausedTrades(flow?.trades ?? []);
+                      setTapePaused((v) => !v);
+                    }}
+                  >
+                    {tapePaused ? "▶" : "⏸"}
+                  </button>
+                </div>
+                {displayedTrades.length ? (
                   <div className="t-tape-list">
-                    {flow.trades.slice(0, tapeLimit).map((t) => (
+                    {displayedTrades.slice(0, tapeLimit).map((t) => (
                       <div key={t.id} className={`t-tape-row${t.isWhale ? " is-whale" : ""}`}>
                         <span className={t.side === "buy" ? "is-positive" : "is-negative"}>
                           {t.side === "buy" ? "B" : "S"}
@@ -1697,14 +1746,15 @@ export function TerminalPage() {
         );
       }
 
-      case "indices":
+      case "indices": {
+        const idxAndRates = [...indices, ...rates];
         return (
           <div className="t-quote-list">
-            {indices.length ? indices.map((q) => (
+            {idxAndRates.length ? idxAndRates.map((q) => (
               <button
                 key={q.symbol}
                 type="button"
-                className="t-quote-row t-quote-row--btn"
+                className={`t-quote-row t-quote-row--btn${activeSymbol === q.symbol ? " is-selected" : ""}`}
                 onClick={() => handleQuoteClick(q)}
                 onDoubleClick={() => setInspectedQuote(q)}
                 title={`${q.name} — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
@@ -1721,6 +1771,7 @@ export function TerminalPage() {
             ) : <p className="t-muted-note">Indices unavailable</p>}
           </div>
         );
+      }
 
       case "geopolitics": {
         const showRoutes = isExpanded || geoView === "routes";
@@ -1950,7 +2001,7 @@ export function TerminalPage() {
                 <button
                   key={q.symbol}
                   type="button"
-                  className="t-quote-row t-quote-row--btn"
+                  className={`t-quote-row t-quote-row--btn${activeSymbol === q.symbol ? " is-selected" : ""}`}
                   onClick={() => handleQuoteClick(q)}
                   onDoubleClick={() => setInspectedQuote(q)}
                   title={`${q.name} — click to ${hasSymbolChart ? "chart" : "inspect"}, double-click for DES`}
@@ -2032,7 +2083,7 @@ export function TerminalPage() {
                 const isStarred = watchlist.includes(q.displaySymbol.toUpperCase()) || watchlist.includes(q.symbol.toUpperCase());
                 const failedLookup = Boolean(customQuoteFailed[q.displaySymbol.toUpperCase()]);
                 return (
-                  <div key={q.symbol} className="t-quote-row t-quote-row--watch">
+                  <div key={q.symbol} className={`t-quote-row t-quote-row--watch${activeSymbol === q.symbol ? " is-selected" : ""}`}>
                     <button
                       type="button"
                       className={`t-star-btn${isStarred ? " is-watched" : ""}`}
@@ -2087,7 +2138,7 @@ export function TerminalPage() {
               <div className="t-stat">
                 <span>Perp–Spot Basis</span>
                 <strong className={d.basisUsd >= 0 ? "is-positive" : "is-negative"}>
-                  {d.basisUsd >= 0 ? "+" : ""}${d.basisUsd.toFixed(2)}
+                  {d.basisUsd >= 0 ? "+" : "-"}${Math.abs(d.basisUsd).toFixed(2)}
                 </strong>
                 <small>{d.basisPercent >= 0 ? "+" : ""}{d.basisPercent.toFixed(3)}%</small>
               </div>
@@ -2371,6 +2422,7 @@ export function TerminalPage() {
                   ["fool", "Fool"],
                   ["marketwatch", "MW"],
                   ["cnbc", "CNBC"],
+                  ["yahoo", "Yahoo"],
                   ["crypto", "Crypto"],
                 ] as const).map(([key, label]) => (
                   <button key={key} type="button" aria-pressed={newsSourceFilter === key} onClick={() => setNewsSourceFilter(key)}>
@@ -2509,6 +2561,12 @@ export function TerminalPage() {
             <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => handleQuoteClick(dxy)} title="Click to chart / inspect DXY">
               <span>DXY</span>
               <strong>{dxy.price.toFixed(2)}</strong>
+            </button>
+          )}
+          {us10y && (
+            <button type="button" className="ribbon-item ribbon-item--btn" onClick={() => handleQuoteClick(us10y)} title="Click to chart / inspect US 10Y Treasury Yield">
+              <span>US10Y</span>
+              <strong>{us10y.price.toFixed(2)}%</strong>
             </button>
           )}
           {chokepoints.length > 0 && (
@@ -2665,9 +2723,6 @@ export function TerminalPage() {
             >
               ?
             </button>
-            <a className="terminal-sponsor-chip" href="/sponsors#claim">
-              Sponsor <strong>$10</strong>
-            </a>
           </div>
         </div>
 
