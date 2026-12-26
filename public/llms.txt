@@ -15,6 +15,8 @@
 - [Multi-Symbol Interactive Chart JSON](https://priceb.tc/api/terminal/chart?symbol=NVDA&range=1mo): Live OHLCV chart series for any stock, ETF, FX pair, or commodity future.
 - [Order Book & Whale Flow JSON](https://priceb.tc/api/terminal/flow): Live Coinbase Level-2 depth, recent trades, and Coinbase Premium spread.
 - [Terminal Markdown Snapshot](https://priceb.tc/terminal.md): Live timestamped Markdown snapshot engineered for LLM/agent retrieval.
+- [OpenAPI 3.1 Spec](https://priceb.tc/openapi.json): Machine-readable API schema covering all zero-key endpoints.
+- [Topic Guides](https://priceb.tc/free-bloomberg-terminal-alternative): [Free Bloomberg Terminal Alternative](https://priceb.tc/free-bloomberg-terminal-alternative) · [Stock & Crypto Market Heatmap](https://priceb.tc/crypto-stock-market-heatmap) · [Corporate BTC Treasuries](https://priceb.tc/bitcoin-corporate-treasuries) · [Price Gold & Stocks in Satoshis](https://priceb.tc/price-gold-stocks-in-satoshis) · [Maritime Trade Chokepoints](https://priceb.tc/maritime-trade-chokepoints)
 
 ## Current Bitcoin Price & Utilities
 

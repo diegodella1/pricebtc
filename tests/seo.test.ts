@@ -24,7 +24,9 @@ async function frontend(snapshot: MarketSnapshot | null, state: "live" | "degrad
   await writeFile(join(root, "about/index.html"), '<html lang="en"><h1>About PRICEB.TC</h1></html>');
   await mkdir(join(root, "faq"));
   await writeFile(join(root, "faq/index.html"), '<html lang="en"><h1>PRICEB.TC FAQ</h1></html>');
-  for (const name of ["robots.txt", "sitemap.xml", "llms.txt"]) await writeFile(join(root, name), "public");
+  await mkdir(join(root, "terminal"));
+  await writeFile(join(root, "terminal/index.html"), '<html lang="en"><h1>PRICEB.TC Terminal</h1><!--TERMINAL_SNAPSHOT--></html>');
+  for (const name of ["robots.txt", "sitemap.xml", "llms.txt", "openapi.json"]) await writeFile(join(root, name), "public");
   const app = buildApp({
     plausible: new PlausibleService(),
     market: { getSnapshot: () => snapshot, getState: () => state },
@@ -185,5 +187,17 @@ describe("crawlable price documents", () => {
     expect(response.headers.link).toContain("https://priceb.tc/terminal");
     expect(response.body).toContain("PRICEB.TC Free Bitcoin Bloomberg Terminal");
     expect(response.body).toContain("$95,123.45");
+  });
+
+  it("injects live SSR snapshot into /terminal HTML and serves alternate markdown Link header", async () => {
+    const timestamp = new Date().toISOString();
+    const app = await frontend({ priceUsd: "95123.45", change24h: 1.8, marketTimestamp: timestamp, receivedAt: timestamp, sequence: 1, high24h: null, low24h: null, volume24h: null });
+    const response = await app.inject("/terminal");
+    expect(response.statusCode).toBe(200);
+    expect(response.headers.link).toContain("https://priceb.tc/terminal.md");
+    expect(response.body).toContain("Live Market &amp; Terminal Snapshot");
+    expect(response.body).toContain("$95,123.45");
+    expect(response.body).toContain("35.1 oz");
+    expect(response.body).not.toContain("<!--TERMINAL_SNAPSHOT-->");
   });
 });

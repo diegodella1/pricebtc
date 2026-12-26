@@ -60,7 +60,7 @@ describe("generated SEO documents", () => {
     expect(schema["@type"]).toBe("FAQPage");
     expect(schema.url).toBe("https://priceb.tc/faq");
     const details = [...document.querySelectorAll("main details")];
-    expect(details).toHaveLength(10);
+    expect(details).toHaveLength(12);
     expect(schema.mainEntity).toEqual(details.map(detail => ({
       "@type": "Question", name: detail.querySelector("summary")!.textContent,
       acceptedAnswer: { "@type": "Answer", text: detail.querySelector(".faq-answer")!.textContent },
@@ -218,9 +218,26 @@ describe("generated SEO documents", () => {
     expect(guideDoc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://priceb.tc/bitcoin-bloomberg-terminal");
     expect(guideDoc.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe("https://priceb.tc/og-terminal.png");
     const guideSchema = JSON.parse(guideDoc.querySelector("#structured-data")!.textContent!);
-    expect(guideSchema["@graph"].map((n: { "@type": string }) => n["@type"])).toContain("TechArticle");
+    const guideTypes = guideSchema["@graph"].map((n: { "@type": string }) => n["@type"]);
+    expect(guideTypes).toContain("TechArticle");
+    expect(guideTypes).toContain("HowTo");
+
+    const altHtml = await readFile(join(root, "free-bloomberg-terminal-alternative/index.html"), "utf8");
+    expect(altHtml).toContain("<table>");
+    expect(altHtml).toContain("Bloomberg Terminal");
+    for (const slug of [
+      "crypto-stock-market-heatmap",
+      "bitcoin-corporate-treasuries",
+      "price-gold-stocks-in-satoshis",
+      "maritime-trade-chokepoints",
+    ]) {
+      const satHtml = await readFile(join(root, `${slug}/index.html`), "utf8");
+      expect(satHtml, `satellite page /${slug} must canonicalize cleanly`).toContain(`https://priceb.tc/${slug}`);
+      expect(satHtml, `satellite page /${slug} must use og-terminal.png`).toContain("https://priceb.tc/og-terminal.png");
+    }
 
     const sitemap = await readFile(join(root, "sitemap.xml"), "utf8");
-    expect(sitemap).toContain("<loc>https://priceb.tc/terminal</loc><changefreq>always</changefreq><priority>1.0</priority>");
+    expect(sitemap).toMatch(/<loc>https:\/\/priceb\.tc\/terminal<\/loc><lastmod>\d{4}-\d{2}-\d{2}<\/lastmod><changefreq>always<\/changefreq><priority>1\.0<\/priority>/);
+    expect(sitemap).toContain("https://priceb.tc/free-bloomberg-terminal-alternative");
   });
 });
