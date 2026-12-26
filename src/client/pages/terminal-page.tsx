@@ -2544,7 +2544,9 @@ export function TerminalPage() {
       <div className="terminal-bar">
         <div className="terminal-bar__inner">
           <div className="terminal-bar__left">
-            <h1 className="terminal-title">Terminal</h1>
+            <h1 className="terminal-title">
+              <span className="terminal-title__brand">PRICEB.TC </span>Terminal
+            </h1>
             <span className="terminal-badge" title={syncClockLabel ? `Last feed sync ${syncClockLabel}` : "Live SSE feed"}>
               {live ? "● LIVE" : "SYNC"}
             </span>
