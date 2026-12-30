@@ -686,7 +686,7 @@ export function TerminalPage() {
 
   const shareLayout = async () => {
     const encoded = panels.map((p) => `${p.id}:${p.cols}x${normalizeRows(p.rows)}`).join(",");
-    const url = `${window.location.origin}/terminal?panels=${encodeURIComponent(encoded)}&unit=${quoteUnit}&skin=${skin}`;
+    const url = `${window.location.origin}/?panels=${encodeURIComponent(encoded)}&unit=${quoteUnit}&skin=${skin}`;
     try {
       await navigator.clipboard.writeText(url);
       setSharedCopied(true);
@@ -694,6 +694,52 @@ export function TerminalPage() {
     } catch {
       /* Clipboard optional */
     }
+  };
+
+  const getPanelStudioHref = (id: PanelId): string | null => {
+    const map: Partial<Record<PanelId, string>> = {
+      "btc-chart": "btc-price",
+      "symbol-chart": "symbol-chart",
+      heatmap: "heatmap",
+      "order-flow": "order-flow",
+      stocks: "stocks",
+      forex: "forex-matrix",
+      calendars: "calendars",
+      predictions: "predictions",
+      treasuries: "treasuries",
+      geopolitics: "geopolitics",
+      security: "security",
+      indices: "indices",
+      commodities: "commodities",
+      derivatives: "derivatives",
+      onchain: "onchain",
+      "news-wire": "news-wire",
+    };
+    const mod = map[id];
+    if (!mod) return null;
+    const qs = new URLSearchParams({ mode: "overlay", module: mod, unit: quoteUnit, skin });
+    if (id === "symbol-chart") {
+      qs.set("symbol", activeSymbol);
+      qs.set("chartMode", symbolChartMode);
+      qs.set("chartRange", symbolRange);
+    } else if (id === "heatmap" && heatmapFilter !== "all") {
+      qs.set("filter", heatmapFilter);
+    } else if (id === "predictions" && pmFilter !== "all") {
+      qs.set("filter", pmFilter);
+    } else if (id === "commodities" && commodityFilter !== "all") {
+      qs.set("filter", commodityFilter);
+    } else if (id === "calendars") {
+      qs.set("filter", calendarTab);
+    } else if (id === "treasuries") {
+      qs.set("filter", treasuryTab);
+    } else if (id === "security" && secFilter !== "all") {
+      qs.set("filter", secFilter);
+    } else if (id === "news-wire" && newsSourceFilter !== "all") {
+      qs.set("filter", newsSourceFilter);
+    } else if (id === "forex") {
+      qs.set("filter", forexFilter === "major" || forexFilter === "latam" ? forexFilter : "5x5");
+    }
+    return `/studio?${qs.toString()}`;
   };
 
   const indices = useMemo(() => (terminal?.markets ?? []).filter((m) => m.category === "index"), [terminal?.markets]);
@@ -2839,6 +2885,17 @@ export function TerminalPage() {
                       <button type="button" data-desktop-only="true" onClick={() => toggleHeight(item.id)} title="Toggle Bento height (1x normal / 2x tall)" aria-label={`Toggle height of ${meta.title}`}>
                         {item.rows}H
                       </button>
+                      {getPanelStudioHref(item.id) && (
+                        <a
+                          className="t-panel__obs-link"
+                          data-desktop-only="true"
+                          href={getPanelStudioHref(item.id)!}
+                          title={`Open ${meta.title} in OBS / Embed Studio`}
+                          aria-label={`Export ${meta.title} as OBS overlay or embed`}
+                        >
+                          OBS
+                        </a>
+                      )}
                     </span>
                     <button type="button" onClick={() => setMaximized(isMax ? null : item.id)} title={isMax ? "Restore panel" : "Maximize panel"} aria-label={isMax ? `Restore ${meta.title}` : `Maximize ${meta.title}`}>
                       {isMax ? "⤡" : "⤢"}

@@ -78,7 +78,7 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(async () => {
-          const cached = (await caches.match(request)) ?? (await caches.match("/terminal")) ?? (await caches.match("/"));
+          const cached = (await caches.match(request)) ?? (await caches.match("/")) ?? (await caches.match("/price"));
           if (cached) return cached;
           return new Response(
             `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PRICEB.TC — Offline</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08090D;color:#F4F6FB;font-family:system-ui,sans-serif;text-align:center;padding:24px}h1{color:#F7931A;margin:0 0 8px}p{color:#8B93A7;max-width:36ch;margin:0 auto 16px}button{background:#F7931A;color:#08090D;border:0;border-radius:8px;padding:10px 18px;font-weight:700;cursor:pointer}</style></head><body><main><h1>₿ PRICEB.TC</h1><p>You appear to be offline. Reconnect to resume live Bitcoin market and terminal feeds.</p><button onclick="location.reload()">Retry</button></main></body></html>`,

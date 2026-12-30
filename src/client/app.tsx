@@ -30,8 +30,8 @@ export function App() {
     const SponsorsPage = lazy(() => import("./sats-bid/sponsors-page.js"));
     return <Suspense fallback={<main aria-busy="true">Loading Sponsors…</main>}>{path === "/sponsors" ? <SponsorsPage /> : path === "/rules" ? <RulesPage /> : path === "/admin" ? <AdminPage /> : <ArchivePage />}</Suspense>;
   }
-  if (path === "/") return <HomePage />;
-  if (path === "/terminal") return <Suspense fallback={<main aria-busy="true">Loading PRICEB.TC Terminal…</main>}><TerminalPage /></Suspense>;
+  if (path === "/" || path === "/terminal") return <Suspense fallback={<main aria-busy="true">Loading PRICEB.TC Terminal…</main>}><TerminalPage /></Suspense>;
+  if (path === "/price") return <HomePage />;
   if (path === "/api") return <ApiPage />;
   if (path === "/price-history") return <PriceHistoryPage />;
   if (path === "/studio") return <Suspense fallback={<main aria-busy="true">Loading Widget Studio…</main>}><StudioPage /></Suspense>;
