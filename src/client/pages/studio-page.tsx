@@ -47,6 +47,82 @@ interface StudioState {
 type CopyState = "iframe" | "obs-url" | "direct-url" | "markdown" | "error" | null;
 type StageBackdrop = "checker" | "video" | "light";
 
+interface StudioPresetPack {
+  id: string;
+  label: string;
+  badge: string;
+  mode: WidgetMode;
+  backdrop: StageBackdrop;
+  patch: Partial<WidgetConfig>;
+}
+
+const STUDIO_PRESET_PACKS: ReadonlyArray<StudioPresetPack> = [
+  {
+    id: "bloomberg-tape",
+    label: "Bloomberg Tape",
+    badge: "1920×64",
+    mode: "overlay",
+    backdrop: "video",
+    patch: { module: "ribbon", skin: "bloom", surfaceMode: "glass", opacity: 80, legibilityShadow: true, unit: "usd" },
+  },
+  {
+    id: "btc-corner",
+    label: "BTC Corner Bug",
+    badge: "1:1 Alpha",
+    mode: "overlay",
+    backdrop: "checker",
+    patch: { module: "btc-price", layout: "corner", background: "transparent", theme: "dark", showChart: true },
+  },
+  {
+    id: "digital-credit",
+    label: "Digital Credit",
+    badge: "DC · SATS",
+    mode: "overlay",
+    backdrop: "video",
+    patch: { module: "digital-credit", skin: "bloom", surfaceMode: "glass", opacity: 75, unit: "usd", filter: "all", showHeader: true, legibilityShadow: true },
+  },
+  {
+    id: "fx-matrix",
+    label: "FX Cross Matrix",
+    badge: "5×5 Glass",
+    mode: "overlay",
+    backdrop: "checker",
+    patch: { module: "forex-matrix", skin: "dark", surfaceMode: "glass", opacity: 72, filter: "5x5", showHeader: true, legibilityShadow: true },
+  },
+  {
+    id: "trader-flow",
+    label: "Whale Flow",
+    badge: "L2 Book",
+    mode: "overlay",
+    backdrop: "video",
+    patch: { module: "order-flow", skin: "dark", surfaceMode: "glass", opacity: 76, unit: "usd", showHeader: true, legibilityShadow: true },
+  },
+  {
+    id: "macro-fred",
+    label: "US Macro FRED",
+    badge: "ECST",
+    mode: "overlay",
+    backdrop: "video",
+    patch: { module: "us-macro", skin: "desk", surfaceMode: "glass", opacity: 78, filter: "fred", showHeader: true, legibilityShadow: true },
+  },
+  {
+    id: "pm-odds",
+    label: "Polymarket",
+    badge: "Live Odds",
+    mode: "overlay",
+    backdrop: "checker",
+    patch: { module: "predictions", skin: "dark", surfaceMode: "glass", opacity: 72, filter: "all", showHeader: true, legibilityShadow: true },
+  },
+  {
+    id: "web-card",
+    label: "Website Card",
+    badge: "Embed",
+    mode: "embed",
+    backdrop: "light",
+    patch: { module: "btc-price", layout: "card", background: "solid", theme: "light", showChart: true },
+  },
+];
+
 function getInitialStudioState(): StudioState {
   const params = new URLSearchParams(window.location.search);
   const mode: WidgetMode = params.get("mode") === "overlay" || params.has("module") ? (params.get("mode") === "embed" ? "embed" : "overlay") : "embed";
@@ -117,6 +193,24 @@ export function StudioPage() {
         [current.mode]: { ...current.drafts[current.mode], [key]: value },
       },
     }));
+  }
+
+  function applyStudioPresetPack(pack: StudioPresetPack) {
+    setStudioState((current) => {
+      const base = pack.mode === "overlay" ? DEFAULT_OVERLAY_CONFIG : DEFAULT_EMBED_CONFIG;
+      return {
+        ...current,
+        mode: pack.mode,
+        drafts: {
+          ...current.drafts,
+          [pack.mode]: {
+            ...base,
+            ...pack.patch,
+          },
+        },
+      };
+    });
+    setBackdrop(pack.backdrop);
   }
 
   function selectModule(mod: WidgetModule) {
@@ -328,6 +422,23 @@ export function StudioPage() {
             </section>
 
             <aside className="studio-rail" aria-label="Configure widget">
+              <div className="rail-section">
+                <h2 className="rail-title">Quick-Start Presets</h2>
+                <div className="studio-pack-grid" role="group" aria-label="Quick-start broadcast presets">
+                  {STUDIO_PRESET_PACKS.map((pack) => (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      className="studio-pack-btn"
+                      onClick={() => applyStudioPresetPack(pack)}
+                    >
+                      <strong>{pack.label}</strong>
+                      <span>{pack.badge}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="rail-section">
                 <h2 className="rail-title">Panel / Module ({WIDGET_MODULES.length})</h2>
                 <div className="module-grid" role="group" aria-label="Select broadcast module">

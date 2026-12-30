@@ -955,3 +955,36 @@
   color: var(--text);
   font: 600 12px var(--font-mono);
 }
+.studio-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.studio-pack-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  min-width: 0;
+}
+.studio-pack-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.studio-pack-btn strong {
+  font: 600 11px/1.1 var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-pack-btn span {
+  flex-shrink: 0;
+  color: var(--accent);
+  font: 700 9px/1 var(--font-mono);
+}

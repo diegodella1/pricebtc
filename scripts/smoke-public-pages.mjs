@@ -24,6 +24,15 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
     await expect(page.locator('#panel-symbol-chart')).toBeVisible();
     await expect(page.locator('#panel-forex')).toBeVisible();
     await expect(page.locator('#panel-calendars')).toBeVisible();
+    await expect(page.locator('.ribbon-clocks .ribbon-clock')).toHaveCount(4);
+    await page.getByRole('button', { name: /Desks \(8/i }).click();
+    const desksDialog = page.getByRole('dialog', { name: /Workspace Desks/i });
+    await expect(desksDialog).toBeVisible();
+    await desksDialog.getByRole('button', { name: /BTC Standard/i }).click();
+    await expect(page.locator('#panel-digital-credit')).toBeVisible();
+    await expect(page.locator('#panel-sec-filings')).toBeVisible();
+    await expect(page.locator('#panel-options-venues')).toBeVisible();
+    await page.getByRole('button', { name: 'Full Bento', exact: true }).click();
     await page.locator('.terminal-cmd-trigger').click();
     const cmdDialog = page.getByRole('dialog', { name: /Terminal command palette/i });
     await expect(cmdDialog).toBeVisible();
@@ -181,12 +190,17 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
         await expect(page.getByText(/Customize appearance/i)).toBeVisible();
         await expect(page.getByText(/Free forever · Updates live via SSE/i)).toBeVisible();
         await expect(page.locator('.preview-well')).toBeVisible();
-        // Verify Studio v2 terminal panel overlay selection & live preview
+        // Verify Studio v2 quick-start presets & terminal panel overlay selection
+        await page.getByRole('button', { name: /Digital Credit/i }).first().click();
+        await expect(page.locator('.ov-shell')).toBeVisible();
         await page.getByRole('button', { name: /FX Matrix/i }).click();
         await expect(page.locator('.ov-shell')).toBeVisible();
         // Verify direct broadcast overlay routes, legacy /terminal 308 redirect & PWA/SEO assets
         const overlayRes = await page.goto(`${base}/overlay?module=forex-matrix&bg=glass&opacity=70`, { waitUntil: "domcontentloaded" });
         assert.equal(overlayRes.status(), 200, "Overlay FX Matrix status");
+        await expect(page.locator('.ov-shell')).toBeVisible();
+        const dcOverlayRes = await page.goto(`${base}/overlay?module=digital-credit&bg=glass&skin=bloom`, { waitUntil: "domcontentloaded" });
+        assert.equal(dcOverlayRes.status(), 200, "Overlay Digital Credit status");
         await expect(page.locator('.ov-shell')).toBeVisible();
         const ribbonRes = await page.goto(`${base}/overlay?module=ribbon&bg=transparent`, { waitUntil: "domcontentloaded" });
         assert.equal(ribbonRes.status(), 200, "Overlay Broadcast Ribbon status");

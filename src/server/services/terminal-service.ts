@@ -4,12 +4,16 @@ import { join } from "node:path";
 import type { MarketSnapshot, VenueSource } from "../../shared/contracts.js";
 import {
   TERMINAL_TV_CHANNELS,
+  type BtcOptionsSummary,
   type BtcTreasuryCompany,
+  type DigitalCreditInstrument,
   type EarningsCalendarItem,
+  type FomcEventItem,
   type IpoCalendarItem,
   type OrderBookLevel,
   type PredictionCategory,
   type PredictionMarketItem,
+  type SecFilingItem,
   type SecurityCategory,
   type SecuritySeverity,
   type TapeTrade,
@@ -24,7 +28,9 @@ import {
   type TerminalMarketQuote,
   type TerminalNetworkData,
   type TerminalNewsItem,
+  type TerminalOptionsVenuesData,
   type TerminalPredictionsData,
+  type TerminalSecFilingsData,
   type TerminalSecurityAlert,
   type TerminalSecurityData,
   type TerminalSentimentData,
@@ -32,7 +38,10 @@ import {
   type TerminalSymbolChart,
   type TerminalTreasuriesData,
   type TerminalTvStream,
+  type TerminalUsMacroData,
   type TradeChokepointStatus,
+  type UsMacroIndicator,
+  type VenueSpotQuote,
 } from "../../shared/terminal-contracts.js";
 
 type Fetcher = typeof fetch;
@@ -106,11 +115,18 @@ const SYMBOL_SPECS: Array<{
   { symbol: "FBTC", displaySymbol: "FBTC", name: "Fidelity Wise Origin BTC", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
   { symbol: "ARKB", displaySymbol: "ARKB", name: "ARK 21Shares BTC ETF", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
   { symbol: "BITB", displaySymbol: "BITB", name: "Bitwise Bitcoin ETF", category: "stock", subCategory: "etf", sector: "BTC ETF", currency: "USD" },
+  // Bitcoin Digital Credit & Preferreds (DC — Roxom-grade BTC capital markets)
+  { symbol: "STRK", displaySymbol: "STRK", name: "Strategy 8% Conv Pref", category: "stock", subCategory: "credit", sector: "Digital Credit", currency: "USD" },
+  { symbol: "STRF", displaySymbol: "STRF", name: "Strategy 10% Senior Pref", category: "stock", subCategory: "credit", sector: "Digital Credit", currency: "USD" },
+  { symbol: "STRD", displaySymbol: "STRD", name: "Strategy 10% Stride Pref", category: "stock", subCategory: "credit", sector: "Digital Credit", currency: "USD" },
+  { symbol: "STRC", displaySymbol: "STRC", name: "Strategy Variable Pref", category: "stock", subCategory: "credit", sector: "Digital Credit", currency: "USD" },
+  { symbol: "SATA", displaySymbol: "SATA", name: "Strive BTC Digital Credit", category: "stock", subCategory: "credit", sector: "Digital Credit", currency: "USD" },
   // Crypto Equities & Bitcoin Proxies
   { symbol: "MSTR", displaySymbol: "MSTR", name: "Strategy", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
   { symbol: "COIN", displaySymbol: "COIN", name: "Coinbase", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
   { symbol: "MARA", displaySymbol: "MARA", name: "MARA Holdings", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
   { symbol: "RIOT", displaySymbol: "RIOT", name: "Riot Platforms", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
+  { symbol: "SMLR", displaySymbol: "SMLR", name: "Semler Scientific", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
   { symbol: "HOOD", displaySymbol: "HOOD", name: "Robinhood", category: "stock", subCategory: "crypto", sector: "Crypto", currency: "USD" },
   // Big Tech & AI Stocks (Heatmap & Watchlist Universe)
   { symbol: "NVDA", displaySymbol: "NVDA", name: "NVIDIA", category: "stock", subCategory: "tech", sector: "Tech", currency: "USD" },
@@ -351,6 +367,359 @@ export function parseNasdaqIpos(payload: unknown): IpoCalendarItem[] {
   return out.slice(0, 18);
 }
 
+const DIGITAL_CREDIT_SPECS: ReadonlyArray<{
+  symbol: string;
+  name: string;
+  issuer: string;
+  kind: DigitalCreditInstrument["kind"];
+  parValueUsd: number | null;
+  statedCouponPercent: number | null;
+  dividendFreq: string | null;
+}> = [
+  { symbol: "STRK", name: "Strategy 8% Perpetual Strike", issuer: "Strategy", kind: "convertible", parValueUsd: 100, statedCouponPercent: 8.0, dividendFreq: "Quarterly" },
+  { symbol: "STRF", name: "Strategy 10% Perpetual Strife", issuer: "Strategy", kind: "preferred", parValueUsd: 100, statedCouponPercent: 10.0, dividendFreq: "Quarterly" },
+  { symbol: "STRD", name: "Strategy 10% Perpetual Stride", issuer: "Strategy", kind: "preferred", parValueUsd: 100, statedCouponPercent: 10.0, dividendFreq: "Quarterly" },
+  { symbol: "STRC", name: "Strategy Variable Stretch Pref", issuer: "Strategy", kind: "preferred", parValueUsd: 100, statedCouponPercent: 9.0, dividendFreq: "Monthly" },
+  { symbol: "SATA", name: "Strive Perpetual BTC Pref", issuer: "Strive", kind: "preferred", parValueUsd: 100, statedCouponPercent: 12.0, dividendFreq: "Monthly" },
+  { symbol: "MSTR", name: "Strategy Common (BTC Treasury)", issuer: "Strategy", kind: "equity", parValueUsd: null, statedCouponPercent: null, dividendFreq: null },
+  { symbol: "SMLR", name: "Semler Scientific (BTC Treasury)", issuer: "Semler", kind: "equity", parValueUsd: null, statedCouponPercent: null, dividendFreq: null },
+  { symbol: "MARA", name: "MARA Holdings (BTC Miner/Treas)", issuer: "MARA", kind: "equity", parValueUsd: null, statedCouponPercent: null, dividendFreq: null },
+  { symbol: "RIOT", name: "Riot Platforms (BTC Miner)", issuer: "Riot", kind: "equity", parValueUsd: null, statedCouponPercent: null, dividendFreq: null },
+];
+
+export function buildDigitalCreditInstruments(markets: TerminalMarketQuote[]): DigitalCreditInstrument[] {
+  const bySymbol = new Map(markets.map((m) => [m.displaySymbol.toUpperCase(), m]));
+  const items: DigitalCreditInstrument[] = [];
+  for (const spec of DIGITAL_CREDIT_SPECS) {
+    const q = bySymbol.get(spec.symbol);
+    if (!q || !Number.isFinite(q.price) || q.price <= 0) continue;
+    const effectiveYieldPercent =
+      spec.parValueUsd != null && spec.statedCouponPercent != null
+        ? Number((((spec.parValueUsd * spec.statedCouponPercent) / 100 / q.price) * 100).toFixed(2))
+        : null;
+    const parSpreadPercent =
+      spec.parValueUsd != null
+        ? Number((((q.price - spec.parValueUsd) / spec.parValueUsd) * 100).toFixed(2))
+        : null;
+    items.push({
+      symbol: spec.symbol,
+      name: spec.name,
+      issuer: spec.issuer,
+      kind: spec.kind,
+      parValueUsd: spec.parValueUsd,
+      statedCouponPercent: spec.statedCouponPercent,
+      dividendFreq: spec.dividendFreq,
+      price: q.price,
+      changePercent: q.changePercent,
+      effectiveYieldPercent,
+      parSpreadPercent,
+    });
+  }
+  return items;
+}
+
+export interface SecIssuerSpec {
+  ticker: string;
+  company: string;
+  cik: string;
+  group: SecFilingItem["group"];
+}
+
+const SEC_ISSUERS: ReadonlyArray<SecIssuerSpec> = [
+  { ticker: "MSTR", company: "Strategy Inc.", cik: "0001050446", group: "btc-treasury" },
+  { ticker: "COIN", company: "Coinbase Global", cik: "0001679788", group: "btc-treasury" },
+  { ticker: "MARA", company: "MARA Holdings", cik: "0001507605", group: "btc-treasury" },
+  { ticker: "RIOT", company: "Riot Platforms", cik: "0001167419", group: "btc-treasury" },
+  { ticker: "SMLR", company: "Semler Scientific", cik: "0001554859", group: "btc-treasury" },
+  { ticker: "IBIT", company: "iShares Bitcoin Trust", cik: "0001980994", group: "btc-treasury" },
+  { ticker: "NVDA", company: "NVIDIA Corp", cik: "0001045810", group: "big-tech" },
+  { ticker: "AAPL", company: "Apple Inc.", cik: "0000320193", group: "big-tech" },
+  { ticker: "TSLA", company: "Tesla Inc.", cik: "0001318605", group: "big-tech" },
+];
+
+const SEC_ALLOWED_FORMS = new Set(["8-K", "8-K/A", "10-Q", "10-K", "S-3", "S-3ASR", "S-1", "424B5", "13F-HR", "SC 13G", "SC 13D"]);
+
+export function parseSecSubmissions(payload: unknown, spec: SecIssuerSpec, limit = 4): SecFilingItem[] {
+  const recent = (payload as {
+    filings?: {
+      recent?: {
+        accessionNumber?: string[];
+        filingDate?: string[];
+        reportDate?: string[];
+        form?: string[];
+        primaryDocument?: string[];
+        primaryDocDescription?: string[];
+      };
+    };
+  } | null)?.filings?.recent;
+  if (!recent || !Array.isArray(recent.form) || !Array.isArray(recent.accessionNumber)) return [];
+
+  const cikNum = String(Number(spec.cik));
+  const out: SecFilingItem[] = [];
+  for (let i = 0; i < recent.form.length && out.length < limit; i += 1) {
+    const form = String(recent.form[i] ?? "").trim().toUpperCase();
+    if (!SEC_ALLOWED_FORMS.has(form)) continue;
+    const acc = String(recent.accessionNumber[i] ?? "").trim();
+    const filingDate = String(recent.filingDate?.[i] ?? "").trim();
+    const primaryDoc = String(recent.primaryDocument?.[i] ?? "").trim();
+    if (!acc || !filingDate || !primaryDoc) continue;
+    const accNoDash = acc.replaceAll("-", "");
+    const rawDesc = String(recent.primaryDocDescription?.[i] ?? "").trim();
+    const description =
+      rawDesc && rawDesc.toUpperCase() !== form
+        ? rawDesc
+        : form.startsWith("8-K")
+          ? "Current Report (Material Event / Holdings)"
+          : form === "10-Q"
+            ? "Quarterly Financial Report"
+            : form === "10-K"
+              ? "Annual Financial Report"
+              : form.startsWith("424B") || form.startsWith("S-3")
+                ? "Capital Raise / Shelf Prospectus"
+                : `${form} Filing`;
+    out.push({
+      id: `${spec.ticker}-${acc}`,
+      ticker: spec.ticker,
+      company: spec.company,
+      group: spec.group,
+      form,
+      filingDate,
+      reportDate: recent.reportDate?.[i] ? String(recent.reportDate[i]).trim() || null : null,
+      description,
+      url: `https://www.sec.gov/Archives/edgar/data/${cikNum}/${accNoDash}/${primaryDoc}`,
+    });
+  }
+  return out;
+}
+
+export interface FredSeriesSpec {
+  id: string;
+  label: string;
+  shortLabel: string;
+  unit: UsMacroIndicator["unit"];
+  mode: "latest" | "yoy" | "trillions-yoy" | "bps";
+  note?: string;
+}
+
+const FRED_SERIES: ReadonlyArray<FredSeriesSpec> = [
+  { id: "FEDFUNDS", label: "Fed Funds Effective Rate", shortLabel: "FED FUNDS", unit: "%", mode: "latest", note: "FOMC Policy" },
+  { id: "CPIAUCSL", label: "US CPI Inflation (YoY)", shortLabel: "US CPI YoY", unit: "%", mode: "yoy", note: "Headline CPI" },
+  { id: "M2SL", label: "US M2 Money Supply", shortLabel: "US M2", unit: "$T", mode: "trillions-yoy", note: "Liquidity" },
+  { id: "T10Y2Y", label: "10Y–2Y Yield Curve", shortLabel: "10Y–2Y", unit: "bps", mode: "bps", note: "Curve Spread" },
+  { id: "UNRATE", label: "US Unemployment Rate", shortLabel: "UNEMP", unit: "%", mode: "latest", note: "Labor" },
+  { id: "DGS2", label: "US 2-Year Treasury", shortLabel: "US 2Y", unit: "%", mode: "latest", note: "Short Rate" },
+];
+
+export function parseFredCsvSeries(csv: string, spec: FredSeriesSpec): UsMacroIndicator | null {
+  const rows: Array<{ date: string; value: number }> = [];
+  for (const line of csv.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("DATE") || trimmed.startsWith("observation_date")) continue;
+    const [date, rawVal] = trimmed.split(",");
+    if (!date || !rawVal || rawVal === ".") continue;
+    const val = Number(rawVal);
+    if (!Number.isFinite(val)) continue;
+    rows.push({ date: date.trim(), value: val });
+  }
+  if (rows.length === 0) return null;
+  const last = rows[rows.length - 1]!;
+  const prev = rows.length >= 2 ? rows[rows.length - 2]! : null;
+
+  if (spec.mode === "yoy") {
+    const yearAgo = rows.length >= 13 ? rows[rows.length - 13]! : null;
+    if (!yearAgo || yearAgo.value <= 0) return null;
+    const yoy = Number((((last.value - yearAgo.value) / yearAgo.value) * 100).toFixed(2));
+    const prevYearAgo = rows.length >= 14 ? rows[rows.length - 14]! : null;
+    const prevYoy =
+      prev && prevYearAgo && prevYearAgo.value > 0
+        ? Number((((prev.value - prevYearAgo.value) / prevYearAgo.value) * 100).toFixed(2))
+        : null;
+    return {
+      id: spec.id,
+      label: spec.label,
+      shortLabel: spec.shortLabel,
+      value: yoy,
+      previousValue: prevYoy,
+      delta: prevYoy != null ? Number((yoy - prevYoy).toFixed(2)) : null,
+      unit: "%",
+      observationDate: last.date,
+      note: spec.note,
+    };
+  }
+
+  if (spec.mode === "trillions-yoy") {
+    const trillions = Number((last.value / 1000).toFixed(2));
+    const yearAgo = rows.length >= 13 ? rows[rows.length - 13]! : null;
+    const yoy = yearAgo && yearAgo.value > 0 ? Number((((last.value - yearAgo.value) / yearAgo.value) * 100).toFixed(2)) : null;
+    return {
+      id: spec.id,
+      label: spec.label,
+      shortLabel: spec.shortLabel,
+      value: trillions,
+      previousValue: prev ? Number((prev.value / 1000).toFixed(2)) : null,
+      delta: yoy,
+      unit: "$T",
+      observationDate: last.date,
+      note: yoy != null ? `${yoy >= 0 ? "+" : ""}${yoy}% YoY` : spec.note,
+    };
+  }
+
+  if (spec.mode === "bps") {
+    const bps = Math.round(last.value * 100);
+    const prevBps = prev ? Math.round(prev.value * 100) : null;
+    return {
+      id: spec.id,
+      label: spec.label,
+      shortLabel: spec.shortLabel,
+      value: bps,
+      previousValue: prevBps,
+      delta: prevBps != null ? bps - prevBps : null,
+      unit: "bps",
+      observationDate: last.date,
+      note: bps < 0 ? "INVERTED" : "NORMAL",
+    };
+  }
+
+  const value = Number(last.value.toFixed(2));
+  const previousValue = prev ? Number(prev.value.toFixed(2)) : null;
+  return {
+    id: spec.id,
+    label: spec.label,
+    shortLabel: spec.shortLabel,
+    value,
+    previousValue,
+    delta: previousValue != null ? Number((value - previousValue).toFixed(2)) : null,
+    unit: spec.unit,
+    observationDate: last.date,
+    note: spec.note,
+  };
+}
+
+const FOMC_CALENDAR: ReadonlyArray<FomcEventItem> = [
+  { date: "2026-01-28", label: "FOMC Rate Decision", type: "FOMC" },
+  { date: "2026-03-18", label: "FOMC Decision + Dot Plot", type: "FOMC" },
+  { date: "2026-04-29", label: "FOMC Rate Decision", type: "FOMC" },
+  { date: "2026-06-17", label: "FOMC Decision + Dot Plot", type: "FOMC" },
+  { date: "2026-07-29", label: "FOMC Rate Decision", type: "FOMC" },
+  { date: "2026-09-16", label: "FOMC Decision + Dot Plot", type: "FOMC" },
+  { date: "2026-10-28", label: "FOMC Rate Decision", type: "FOMC" },
+  { date: "2026-12-09", label: "FOMC Decision + Dot Plot", type: "FOMC" },
+  { date: "2027-01-27", label: "FOMC Rate Decision", type: "FOMC" },
+  { date: "2027-03-17", label: "FOMC Decision + Dot Plot", type: "FOMC" },
+  { date: "2027-04-28", label: "FOMC Rate Decision", type: "FOMC" },
+  { date: "2027-06-16", label: "FOMC Decision + Dot Plot", type: "FOMC" },
+  { date: "2027-07-28", label: "FOMC Rate Decision", type: "FOMC" },
+  { date: "2027-09-15", label: "FOMC Decision + Dot Plot", type: "FOMC" },
+];
+
+export function upcomingFomcEvents(nowMs: number): FomcEventItem[] {
+  const todayIso = new Date(nowMs).toISOString().slice(0, 10);
+  const upcoming = FOMC_CALENDAR.filter((e) => e.date >= todayIso);
+  return (upcoming.length > 0 ? upcoming : FOMC_CALENDAR.slice(-3)).slice(0, 4);
+}
+
+export function parseDeribitOptionsSummary(payload: unknown, btcPriceUsd: number | null): BtcOptionsSummary | null {
+  const rows = (payload as {
+    result?: Array<{
+      instrument_name?: string;
+      open_interest?: number;
+      volume?: number;
+      mark_iv?: number;
+    }>;
+  } | null)?.result;
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+
+  let callsOi = 0;
+  let putsOi = 0;
+  let vol24h = 0;
+  let ivWeightedSum = 0;
+  let ivWeight = 0;
+  const expiryOi = new Map<string, number>();
+  const strikeByExpiry = new Map<string, Map<number, { calls: number; puts: number }>>();
+
+  for (const row of rows) {
+    const name = typeof row.instrument_name === "string" ? row.instrument_name : "";
+    const parts = name.split("-");
+    if (parts.length !== 4) continue;
+    const expiry = parts[1]!;
+    const strike = Number(parts[2]);
+    const kind = parts[3];
+    const oi = typeof row.open_interest === "number" && Number.isFinite(row.open_interest) ? row.open_interest : 0;
+    const vol = typeof row.volume === "number" && Number.isFinite(row.volume) ? row.volume : 0;
+    const iv = typeof row.mark_iv === "number" && Number.isFinite(row.mark_iv) && row.mark_iv > 0 ? row.mark_iv : null;
+
+    vol24h += vol;
+    if (kind === "C") callsOi += oi;
+    else if (kind === "P") putsOi += oi;
+    else continue;
+
+    if (oi > 0) {
+      expiryOi.set(expiry, (expiryOi.get(expiry) ?? 0) + oi);
+      if (iv != null && iv < 300) {
+        ivWeightedSum += iv * oi;
+        ivWeight += oi;
+      }
+      if (Number.isFinite(strike) && strike > 0) {
+        let strikeMap = strikeByExpiry.get(expiry);
+        if (!strikeMap) {
+          strikeMap = new Map();
+          strikeByExpiry.set(expiry, strikeMap);
+        }
+        const curr = strikeMap.get(strike) ?? { calls: 0, puts: 0 };
+        if (kind === "C") curr.calls += oi;
+        else curr.puts += oi;
+        strikeMap.set(strike, curr);
+      }
+    }
+  }
+
+  const totalOi = callsOi + putsOi;
+  if (totalOi <= 0) return null;
+
+  let topExpiry: string | null = null;
+  let topExpiryOi = -1;
+  for (const [exp, oi] of expiryOi) {
+    if (oi > topExpiryOi) {
+      topExpiryOi = oi;
+      topExpiry = exp;
+    }
+  }
+
+  // Compute Max Pain on the top expiry by OI
+  let maxPainUsd: number | null = null;
+  if (topExpiry) {
+    const strikesMap = strikeByExpiry.get(topExpiry);
+    if (strikesMap && strikesMap.size > 0) {
+      const entries = [...strikesMap.entries()];
+      let minPain = Number.POSITIVE_INFINITY;
+      for (const [candidate] of entries) {
+        let pain = 0;
+        for (const [strike, { calls, puts }] of entries) {
+          if (candidate > strike) pain += (candidate - strike) * calls;
+          if (candidate < strike) pain += (strike - candidate) * puts;
+        }
+        if (pain < minPain) {
+          minPain = pain;
+          maxPainUsd = candidate;
+        }
+      }
+    }
+  }
+
+  return {
+    totalOiBtc: Math.round(totalOi),
+    totalOiUsd: btcPriceUsd && btcPriceUsd > 0 ? Math.round(totalOi * btcPriceUsd) : null,
+    callsOiBtc: Math.round(callsOi),
+    putsOiBtc: Math.round(putsOi),
+    putCallRatio: callsOi > 0 ? Number((putsOi / callsOi).toFixed(2)) : 0,
+    avgMarkIvPercent: ivWeight > 0 ? Number((ivWeightedSum / ivWeight).toFixed(1)) : null,
+    volume24hBtc: Math.round(vol24h),
+    topExpiry,
+    maxPainUsd,
+    source: "deribit",
+  };
+}
+
 export function estimateCirculatingBtc(blockHeight: number): number {
   const HALVING_INTERVAL = 210_000;
   let remaining = Math.max(0, Math.floor(blockHeight));
@@ -482,6 +851,9 @@ export class TerminalService {
   private predictionsCache: CacheEntry<TerminalPredictionsData> | null = null;
   private treasuriesCache: CacheEntry<TerminalTreasuriesData | null> | null = null;
   private calendarsCache: CacheEntry<TerminalCalendarsData> | null = null;
+  private secFilingsCache: CacheEntry<TerminalSecFilingsData> | null = null;
+  private usMacroCache: CacheEntry<TerminalUsMacroData> | null = null;
+  private optionsVenuesCache: CacheEntry<TerminalOptionsVenuesData> | null = null;
   private symbolChartCache = new Map<string, CacheEntry<TerminalSymbolChart>>();
   private tvStreamCache = new Map<string, CacheEntry<TerminalTvStream>>();
   private newsCache: CacheEntry<TerminalNewsItem[]> | null = null;
@@ -498,7 +870,7 @@ export class TerminalService {
     const btcSnapshot = this.getBtcSnapshot();
     const btcPriceUsd = btcSnapshot ? Number(btcSnapshot.priceUsd) : null;
 
-    const [network, derivatives, sentiment, markets, countries, geopolitics, security, predictions, treasuries, calendars, news] = await Promise.all([
+    const [network, derivatives, sentiment, markets, countries, geopolitics, security, predictions, treasuries, calendars, news, secFilings, usMacro, optionsVenues] = await Promise.all([
       this.getNetwork(btcPriceUsd),
       this.getDerivatives(),
       this.getSentiment(),
@@ -510,7 +882,12 @@ export class TerminalService {
       this.getTreasuries(btcPriceUsd),
       this.getCalendars(),
       this.getNews(),
+      this.getSecFilings(),
+      this.getUsMacro(),
+      this.getOptionsVenues(btcPriceUsd, btcSnapshot),
     ]);
+
+    const digitalCredit = buildDigitalCreditInstruments(markets);
 
     const circulating = network?.supply.circulating ?? estimateCirculatingBtc(890_000);
     const btcMarketCapUsd = btcPriceUsd && btcPriceUsd > 0 ? Math.round(btcPriceUsd * circulating) : null;
@@ -546,6 +923,10 @@ export class TerminalService {
       treasuries,
       calendars,
       news,
+      digitalCredit,
+      secFilings,
+      usMacro,
+      optionsVenues,
     };
   }
 
@@ -1597,6 +1978,220 @@ export class TerminalService {
           earnings: [],
           ipos: [],
           source: "nasdaq",
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
+    }
+  }
+
+  private async getSecFilings(): Promise<TerminalSecFilingsData> {
+    try {
+      return await this.cached(
+        () => this.secFilingsCache,
+        (next) => { this.secFilingsCache = next; },
+        2 * 60 * 60_000,
+        async () => {
+          const disk = await this.loadDiskCache<TerminalSecFilingsData>("terminal-sec-filings.json", 3 * 24 * 60 * 60_000);
+          const headers = {
+            Accept: "application/json",
+            "User-Agent": "PRICEB.TC Terminal contact@foreign.rodeo",
+          };
+          const groups = await Promise.all(
+            SEC_ISSUERS.map(async (spec) => {
+              try {
+                const res = await this.fetcher(`https://data.sec.gov/submissions/CIK${spec.cik}.json`, {
+                  headers,
+                  signal: AbortSignal.timeout(5_500),
+                });
+                if (!res.ok) return [] as SecFilingItem[];
+                const json = await res.json();
+                return parseSecSubmissions(json, spec, 4);
+              } catch {
+                return [] as SecFilingItem[];
+              }
+            }),
+          );
+          const filings = groups
+            .flat()
+            .sort((a, b) => b.filingDate.localeCompare(a.filingDate))
+            .slice(0, 28);
+          if (filings.length > 0) {
+            const data: TerminalSecFilingsData = {
+              filings,
+              source: "sec-edgar",
+              updatedAt: new Date(this.now()).toISOString(),
+            };
+            await this.saveDiskCache("terminal-sec-filings.json", data);
+            return data;
+          }
+          return (
+            disk ?? {
+              filings: [],
+              source: "sec-edgar",
+              updatedAt: new Date(this.now()).toISOString(),
+            }
+          );
+        },
+      );
+    } catch {
+      return (
+        this.secFilingsCache?.value ?? {
+          filings: [],
+          source: "sec-edgar",
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
+    }
+  }
+
+  private async getUsMacro(): Promise<TerminalUsMacroData> {
+    try {
+      return await this.cached(
+        () => this.usMacroCache,
+        (next) => { this.usMacroCache = next; },
+        6 * 60 * 60_000,
+        async () => {
+          const disk = await this.loadDiskCache<TerminalUsMacroData>("terminal-us-macro.json", 7 * 24 * 60 * 60_000);
+          const fetched = await Promise.all(
+            FRED_SERIES.map(async (spec) => {
+              try {
+                const res = await this.fetcher(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${spec.id}`, {
+                  headers: { Accept: "text/csv", "User-Agent": "priceb.tc/1.0" },
+                  signal: AbortSignal.timeout(5_500),
+                });
+                if (!res.ok) return null;
+                const csv = await res.text();
+                return parseFredCsvSeries(csv, spec);
+              } catch {
+                return null;
+              }
+            }),
+          );
+          const indicators = fetched.filter((i): i is UsMacroIndicator => i !== null);
+          const nextFomc = upcomingFomcEvents(this.now());
+          if (indicators.length > 0) {
+            const data: TerminalUsMacroData = {
+              indicators,
+              nextFomc,
+              source: "fred",
+              updatedAt: new Date(this.now()).toISOString(),
+            };
+            await this.saveDiskCache("terminal-us-macro.json", data);
+            return data;
+          }
+          return (
+            disk
+              ? { ...disk, nextFomc }
+              : {
+                  indicators: [],
+                  nextFomc,
+                  source: "fred",
+                  updatedAt: new Date(this.now()).toISOString(),
+                }
+          );
+        },
+      );
+    } catch {
+      return (
+        this.usMacroCache?.value ?? {
+          indicators: [],
+          nextFomc: upcomingFomcEvents(this.now()),
+          source: "fred",
+          updatedAt: new Date(this.now()).toISOString(),
+        }
+      );
+    }
+  }
+
+  private async getOptionsVenues(
+    btcPriceUsd: number | null,
+    btcSnapshot: (MarketSnapshot & { sources?: VenueSource[] }) | null,
+  ): Promise<TerminalOptionsVenuesData> {
+    try {
+      return await this.cached(
+        () => this.optionsVenuesCache,
+        (next) => { this.optionsVenuesCache = next; },
+        60_000,
+        async () => {
+          const venues: VenueSpotQuote[] = [];
+          const pushVenue = (venue: string, pair: string, price: number, bid: number | null = null, ask: number | null = null) => {
+            if (!Number.isFinite(price) || price <= 0) return;
+            const deltaVsIndexUsd = btcPriceUsd && btcPriceUsd > 0 ? Number((price - btcPriceUsd).toFixed(2)) : null;
+            const deltaVsIndexBps = btcPriceUsd && btcPriceUsd > 0 ? Number((((price - btcPriceUsd) / btcPriceUsd) * 10_000).toFixed(1)) : null;
+            venues.push({
+              venue,
+              pair,
+              price: Number(price.toFixed(2)),
+              bid: bid != null && Number.isFinite(bid) ? Number(bid.toFixed(2)) : null,
+              ask: ask != null && Number.isFinite(ask) ? Number(ask.toFixed(2)) : null,
+              deltaVsIndexUsd,
+              deltaVsIndexBps,
+            });
+          };
+
+          const cbSrc = btcSnapshot?.sources?.find((s) => s.id === "coinbase" && s.ok);
+          const bnSrc = btcSnapshot?.sources?.find((s) => s.id === "binance" && s.ok);
+          if (cbSrc) pushVenue("Coinbase", "BTC-USD", Number(cbSrc.price));
+          if (bnSrc) pushVenue("Binance", "BTCUSDT", Number(bnSrc.price));
+
+          const [kraken, bitstamp, okx, deribit] = await Promise.all([
+            this.fetchJson<{ result?: Record<string, { c?: string[]; b?: string[]; a?: string[] }> }>(
+              "https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
+              4_000,
+            ).catch(() => null),
+            this.fetchJson<{ last?: string; bid?: string; ask?: string }>(
+              "https://www.bitstamp.net/api/v2/ticker/btcusd/",
+              4_000,
+            ).catch(() => null),
+            this.fetchJson<{ data?: Array<{ last?: string; bidPx?: string; askPx?: string }> }>(
+              "https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT",
+              4_000,
+            ).catch(() => null),
+            this.fetchJson<unknown>(
+              "https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option",
+              5_000,
+            ).catch(() => null),
+          ]);
+
+          const krakenPair = kraken?.result ? Object.values(kraken.result)[0] : null;
+          if (krakenPair?.c?.[0]) {
+            pushVenue("Kraken", "XBT/USD", Number(krakenPair.c[0]), Number(krakenPair.b?.[0] ?? NaN), Number(krakenPair.a?.[0] ?? NaN));
+          }
+          if (bitstamp?.last) {
+            pushVenue("Bitstamp", "BTC/USD", Number(bitstamp.last), Number(bitstamp.bid ?? NaN), Number(bitstamp.ask ?? NaN));
+          }
+          const okxRow = okx?.data?.[0];
+          if (okxRow?.last) {
+            pushVenue("OKX", "BTC-USDT", Number(okxRow.last), Number(okxRow.bidPx ?? NaN), Number(okxRow.askPx ?? NaN));
+          }
+
+          venues.sort((a, b) => b.price - a.price);
+          let maxSpreadUsd: number | null = null;
+          let maxSpreadBps: number | null = null;
+          if (venues.length >= 2) {
+            const hi = venues[0]!.price;
+            const lo = venues[venues.length - 1]!.price;
+            maxSpreadUsd = Number((hi - lo).toFixed(2));
+            maxSpreadBps = lo > 0 ? Number((((hi - lo) / lo) * 10_000).toFixed(1)) : null;
+          }
+
+          const options = parseDeribitOptionsSummary(deribit, btcPriceUsd);
+          return {
+            venues,
+            maxSpreadUsd,
+            maxSpreadBps,
+            options,
+            updatedAt: new Date(this.now()).toISOString(),
+          };
+        },
+      );
+    } catch {
+      return (
+        this.optionsVenuesCache?.value ?? {
+          venues: [],
+          maxSpreadUsd: null,
+          maxSpreadBps: null,
+          options: null,
           updatedAt: new Date(this.now()).toISOString(),
         }
       );
