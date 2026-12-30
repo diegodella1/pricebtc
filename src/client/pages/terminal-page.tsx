@@ -224,6 +224,50 @@ const QUICK_BAR_PRESETS: Array<{ id: PresetId; shortLabel: string }> = [
   { id: "tv", shortLabel: "TV" },
 ];
 
+type MobileTabId = "pulse" | "markets" | "crypto" | "macro" | "intel";
+
+const MOBILE_TABS: ReadonlyArray<{
+  id: MobileTabId;
+  label: string;
+  panels: readonly PanelId[];
+}> = [
+  { id: "pulse", label: "Pulse", panels: ["btc-chart", "symbol-chart", "heatmap"] },
+  { id: "markets", label: "Markets", panels: ["stocks", "digital-credit", "forex", "commodities", "indices"] },
+  { id: "crypto", label: "Crypto", panels: ["order-flow", "derivatives", "options-venues", "onchain", "treasuries"] },
+  { id: "macro", label: "Macro", panels: ["us-macro", "predictions", "calendars", "sec-filings", "macro-gdp"] },
+  { id: "intel", label: "Intel", panels: ["news-wire", "geopolitics", "security", "live-tv", "converter"] },
+];
+
+const PANEL_SHORT_LABELS: Record<PanelId, string> = {
+  "btc-chart": "BTC",
+  "symbol-chart": "Chart",
+  heatmap: "Heatmap",
+  "order-flow": "Flow",
+  "digital-credit": "Credit",
+  "sec-filings": "SEC",
+  "us-macro": "FRED",
+  "options-venues": "Options",
+  stocks: "Stocks",
+  forex: "Forex",
+  calendars: "Calendar",
+  predictions: "Odds",
+  treasuries: "Treasuries",
+  geopolitics: "Geo",
+  "macro-gdp": "GDP",
+  security: "Cyber",
+  indices: "Indices",
+  commodities: "Commod",
+  derivatives: "Perps",
+  onchain: "On-Chain",
+  "live-tv": "Live TV",
+  "news-wire": "News",
+  converter: "Convert",
+};
+
+function findMobileTabForPanel(id: PanelId): MobileTabId {
+  return MOBILE_TABS.find((t) => t.panels.includes(id))?.id ?? "pulse";
+}
+
 const TV_CHANNELS = TERMINAL_TV_CHANNELS;
 
 const TERMINAL_FAQ = [
@@ -411,6 +455,11 @@ export function TerminalPage() {
   const [secFilingFilter, setSecFilingFilter] = useState<"all" | "btc-treasury" | "8-K" | "big-tech">("all");
   const [macroTab, setMacroTab] = useState<"fred" | "fomc">("fred");
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileTabId>("pulse");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 780px)").matches : false,
+  );
   const [zenMode, setZenMode] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -492,21 +541,34 @@ export function TerminalPage() {
   const [customTvInput, setCustomTvInput] = useState("");
   const [customTvEmbed, setCustomTvEmbed] = useState<string | null>(null);
 
+  const computedPanels = useMemo(() => computeAutoFitLayout(panels, autoFit), [panels, autoFit]);
+  const visiblePanels = useMemo(() => {
+    if (!isMobileViewport) return computedPanels;
+    const spec = MOBILE_TABS.find((t) => t.id === mobileTab) ?? MOBILE_TABS[0]!;
+    return spec.panels.map((id, idx) => ({
+      id,
+      cols: 12,
+      rows: 1 as PanelRows,
+      effectiveCols: 12,
+      rowIndex: idx,
+      colStart: 1,
+      rowStart: idx + 1,
+    }));
+  }, [computedPanels, isMobileViewport, mobileTab]);
+
   const { currencies } = useCurrencies();
   const { price, connectionState } = useLivePrice(currency);
   const { points, loading: historyLoading, error: historyError } = usePriceHistory(currency, range);
   const { data: terminal, loading: terminalLoading, refresh: refreshTerminal } = useTerminalData(true);
-  const hasFlowPanel = panels.some((p) => p.id === "order-flow");
+  const hasFlowPanel = visiblePanels.some((p) => p.id === "order-flow");
   const { flow } = useTerminalFlow(hasFlowPanel);
-  const hasSymbolChart = panels.some((p) => p.id === "symbol-chart");
+  const hasSymbolChart = visiblePanels.some((p) => p.id === "symbol-chart");
   const { chart: symbolChart, loading: symbolChartLoading, error: symbolChartError } = useSymbolChart(activeSymbol, symbolRange, hasSymbolChart);
-  const hasLiveTvPanel = panels.some((p) => p.id === "live-tv");
+  const hasLiveTvPanel = visiblePanels.some((p) => p.id === "live-tv");
   const { stream: tvStream, loading: tvLoading, refresh: refreshTvStream } = useTerminalTv(
     tvChannel,
     hasLiveTvPanel && !customTvEmbed,
   );
-
-  const computedPanels = useMemo(() => computeAutoFitLayout(panels, autoFit), [panels, autoFit]);
 
   const live = connectionState === "live" && price?.status === "live";
   const numericPrice = price && Number.isFinite(Number(price.price)) ? Number(price.price) : null;
@@ -616,6 +678,19 @@ export function TerminalPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 780px)");
+    const onChange = () => setIsMobileViewport(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const cycleQuoteUnit = useCallback(() => {
+    setQuoteUnit((curr) => (curr === "usd" ? "btc" : curr === "btc" ? "sats" : "usd"));
+  }, []);
+
   const applyPreset = useCallback((id: PresetId, adoptUnit = false) => {
     const spec = PRESETS[id];
     setPreset(id);
@@ -708,18 +783,23 @@ export function TerminalPage() {
   }, [applyPreset, cmdOpen, desksOpen, drawerOpen, helpOpen, inspectedQuote, maximized, refreshTerminal, zenMode]);
 
   const jumpToPanel = useCallback((id: PanelId) => {
-    setPanels((prev) => {
-      if (prev.some((p) => p.id === id)) return prev;
-      setPreset("custom");
-      return [...prev, { id, cols: PANEL_META[id].defaultCols, rows: PANEL_META[id].defaultRows }];
-    });
+    if (isMobileViewport) {
+      setMobileTab(findMobileTabForPanel(id));
+      setMobileMenuOpen(false);
+    } else {
+      setPanels((prev) => {
+        if (prev.some((p) => p.id === id)) return prev;
+        setPreset("custom");
+        return [...prev, { id, cols: PANEL_META[id].defaultCols, rows: PANEL_META[id].defaultRows }];
+      });
+    }
     setFocusedPanel(id);
     window.setTimeout(() => {
       const el = document.getElementById(`panel-${id}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 50);
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
     window.setTimeout(() => setFocusedPanel((curr) => (curr === id ? null : curr)), 1800);
-  }, []);
+  }, [isMobileViewport]);
 
   const handleQuoteClick = useCallback((quote: TerminalMarketQuote) => {
     if (hasSymbolChart) {
@@ -3008,6 +3088,57 @@ export function TerminalPage() {
       <a className="skip-link" href="#terminal-grid">Skip to terminal</a>
       {!zenMode && <SiteHeader />}
 
+      {/* Mobile / Standalone PWA Sleek App Bar (replaces 5 stacked desktop bars on <=780px) */}
+      <header className="pwa-topbar" aria-label="PRICEB.TC Terminal app bar">
+        <div className="pwa-topbar__left">
+          <a href="/" className="pwa-brand" translate="no">
+            <span className="pwa-brand__mark" aria-hidden="true">₿</span>
+            <strong>PRICEB.TC</strong>
+          </a>
+          <span className={`pwa-status-dot${live ? " is-live" : ""}`} title={live ? "Live SSE feed" : "Syncing"} />
+          <button
+            type="button"
+            className="pwa-desk-pill"
+            onClick={() => setDesksOpen(true)}
+            aria-label="Open Workspace Desks"
+          >
+            {MOBILE_TABS.find((t) => t.id === mobileTab)?.label ?? "Pulse"} ▾
+          </button>
+        </div>
+        <div className="pwa-topbar__right">
+          <button
+            type="button"
+            className={`pwa-unit-pill${quoteUnit !== "usd" ? " is-accent" : ""}`}
+            onClick={cycleQuoteUnit}
+            aria-label={`Denomination unit ${quoteUnit.toUpperCase()} — tap to switch`}
+          >
+            {quoteUnit.toUpperCase()}
+          </button>
+          <button
+            type="button"
+            className="pwa-icon-btn"
+            onClick={() => { setCmdOpen(true); setCmdQuery(""); setCmdIndex(0); }}
+            aria-label="Search tickers and commands"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={`pwa-icon-btn${mobileMenuOpen ? " is-active" : ""}`}
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-expanded={mobileMenuOpen}
+            aria-label="Open menu and settings"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
       {/* Top Live Ticker Tape (Interactive 1-click navigation + Pinned World Market Clocks) */}
       <div className="terminal-ribbon" aria-label="Live market ticker ribbon">
         <div className="terminal-ribbon__inner">
@@ -3270,9 +3401,9 @@ export function TerminalPage() {
         )}
       </div>
 
-      {/* Mobile PWA Quick-Jump Panel Dock */}
+      {/* Mobile PWA Contextual Section Dock */}
       <nav className="terminal-mobile-dock" aria-label="Jump to terminal panel">
-        {computedPanels.map((item) => {
+        {visiblePanels.map((item) => {
           const meta = PANEL_META[item.id];
           return (
             <button
@@ -3281,7 +3412,8 @@ export function TerminalPage() {
               className={focusedPanel === item.id ? "is-active" : undefined}
               onClick={() => jumpToPanel(item.id)}
             >
-              {meta.mnemonic}
+              <span className="dock-code">{meta.mnemonic}</span>
+              <span>{PANEL_SHORT_LABELS[item.id]}</span>
             </button>
           );
         })}
@@ -3295,7 +3427,7 @@ export function TerminalPage() {
           data-lead-row={useLeadTallRow ? "tall" : undefined}
           style={{ "--bento-rows": String(Math.min(4, Math.max(2, totalGridRows))) } as CSSProperties}
         >
-          {computedPanels.map((item, idx) => {
+          {visiblePanels.map((item, idx) => {
             const meta = PANEL_META[item.id];
             const isMax = maximized === item.id;
             const panelStyle = {
@@ -3687,6 +3819,111 @@ export function TerminalPage() {
           <span>Hidden <strong>{PANEL_META[hiddenUndo.item.id].title}</strong></span>
           <button type="button" className="terminal-btn terminal-btn--accent" onClick={undoHidePanel}>Undo</button>
           <button type="button" className="t-undo-toast__close" aria-label="Dismiss" onClick={() => setHiddenUndo(null)}>×</button>
+        </div>
+      )}
+
+      {/* Mobile / PWA Native Frosted Bottom Tab Bar */}
+      <nav className="pwa-tabbar" aria-label="Primary terminal sections">
+        {MOBILE_TABS.map((tab) => {
+          const active = mobileTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`pwa-tabbar__btn${active ? " is-active" : ""}`}
+              aria-current={active ? "page" : undefined}
+              onClick={() => {
+                setMobileTab(tab.id);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              {tab.id === "pulse" && (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 12h4l3-7 4 14 3-7h4" />
+                </svg>
+              )}
+              {tab.id === "markets" && (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+              )}
+              {tab.id === "crypto" && (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7 17 17 7M7 7h10v10" />
+                </svg>
+              )}
+              {tab.id === "macro" && (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                </svg>
+              )}
+              {tab.id === "intel" && (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" />
+                  <circle cx="5" cy="19" r="1.5" fill="currentColor" />
+                </svg>
+              )}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Mobile / PWA Slide-Up Settings & Navigation Sheet */}
+      {mobileMenuOpen && (
+        <div className="pwa-sheet-backdrop" role="dialog" aria-modal="true" aria-label="Terminal menu and settings" onClick={() => setMobileMenuOpen(false)}>
+          <div className="pwa-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="pwa-sheet__handle" aria-hidden="true" />
+            <div className="pwa-sheet__head">
+              <strong>PRICEB.TC Terminal</strong>
+              <button type="button" className="terminal-btn" onClick={() => setMobileMenuOpen(false)}>Done</button>
+            </div>
+            <div className="pwa-sheet__section">
+              <span className="pwa-sheet__label">Denomination</span>
+              <div className="pwa-sheet__pills pwa-sheet__pills--3">
+                {(["usd", "btc", "sats"] as const).map((u) => (
+                  <button key={u} type="button" aria-pressed={quoteUnit === u} onClick={() => setQuoteUnit(u)}>
+                    {u.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="pwa-sheet__section">
+              <span className="pwa-sheet__label">Terminal Skin</span>
+              <div className="pwa-sheet__pills">
+                {SKIN_OPTIONS.map((opt) => (
+                  <button key={opt.id} type="button" aria-pressed={skin === opt.id} onClick={() => setSkin(opt.id)}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="pwa-sheet__section">
+              <span className="pwa-sheet__label">Navigate</span>
+              <div className="pwa-sheet__links">
+                <a href="/price">BTC Spot &amp; Top 21 Sponsors</a>
+                <a href="/studio?mode=overlay">OBS &amp; Embed Studio</a>
+                <a href="/price-history">Daily BTC Price History</a>
+                <a href="/sponsors#claim">Claim Sponsor Spot</a>
+                <a href="/api">Free JSON API Docs</a>
+              </div>
+            </div>
+            <div className="pwa-sheet__actions">
+              <button type="button" className="terminal-btn terminal-btn--accent" onClick={() => { setMobileMenuOpen(false); setDesksOpen(true); }}>
+                Workspace Desks
+              </button>
+              <button type="button" className="terminal-btn" onClick={() => { void refreshTerminal(); setMobileMenuOpen(false); }}>
+                ↻ Refresh
+              </button>
+              <button type="button" className="terminal-btn" onClick={() => { void shareLayout(); setMobileMenuOpen(false); }}>
+                {sharedCopied ? "Copied ✓" : "Share"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
