@@ -1,23 +1,42 @@
 import { widgetExport, getWidgetDimensions, writeClipboard } from "../lib/widget-export.js";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
-import type { WidgetConfig, WidgetFont, WidgetMode, WidgetTheme } from "../../shared/widget-config.js";
+import type {
+  WidgetChartMode,
+  WidgetConfig,
+  WidgetFont,
+  WidgetMode,
+  WidgetModule,
+  WidgetSkin,
+  WidgetSurfaceMode,
+  WidgetSymbolRange,
+  WidgetTheme,
+  WidgetUnit,
+} from "../../shared/widget-config.js";
 import {
   DEFAULT_EMBED_CONFIG,
   DEFAULT_OVERLAY_CONFIG,
   HISTORY_RANGES,
+  layoutSupportsChart,
   parseWidgetConfig,
+  WIDGET_CHART_MODES,
   WIDGET_FONTS,
   WIDGET_LAYOUT_META,
   WIDGET_LAYOUTS,
+  WIDGET_MODULE_META,
+  WIDGET_MODULES,
+  WIDGET_SKINS,
+  WIDGET_SURFACE_MODES,
+  WIDGET_SYMBOL_RANGES,
   WIDGET_THEMES,
+  WIDGET_UNITS,
 } from "../../shared/widget-config.js";
 import { Brand } from "../components/brand.js";
 import { CurrencySelect } from "../components/currency-select.js";
+import { TerminalOverlay } from "../components/terminal-overlay.js";
 import { WidgetRenderer } from "../components/widget-renderer.js";
 import { useCurrencies, useLivePrice, usePriceHistory } from "../hooks/use-market.js";
 import { formatRelativeTime } from "../lib/format.js";
-import { layoutSupportsChart } from "../../shared/widget-config.js";
 
 interface StudioState {
   activeTab: "preview" | "embed" | "obs" | "share";
@@ -26,34 +45,41 @@ interface StudioState {
 }
 
 type CopyState = "iframe" | "obs-url" | "direct-url" | "markdown" | "error" | null;
+type StageBackdrop = "checker" | "video" | "light";
 
 function getInitialStudioState(): StudioState {
   const params = new URLSearchParams(window.location.search);
-  const mode: WidgetMode = params.get("mode") === "overlay" ? "overlay" : "embed";
+  const mode: WidgetMode = params.get("mode") === "overlay" || params.has("module") ? (params.get("mode") === "embed" ? "embed" : "overlay") : "embed";
   const tabParam = params.get("tab");
-  const activeTab: StudioState["activeTab"] = 
+  const activeTab: StudioState["activeTab"] =
     tabParam === "embed" ? "embed" :
     tabParam === "obs" ? "obs" :
     tabParam === "share" ? "share" : "preview";
+  const parsed = parseWidgetConfig(params, mode);
   return {
     activeTab,
     mode,
     drafts: {
-      embed: mode === "embed" ? parseWidgetConfig(params, "embed") : { ...DEFAULT_EMBED_CONFIG },
-      overlay: mode === "overlay" ? parseWidgetConfig(params, "overlay") : { ...DEFAULT_OVERLAY_CONFIG },
+      embed: mode === "embed" ? parsed : { ...DEFAULT_EMBED_CONFIG, module: parsed.module },
+      overlay: mode === "overlay" ? parsed : { ...DEFAULT_OVERLAY_CONFIG, module: parsed.module },
     },
   };
 }
 
 export function StudioPage() {
   const [studioState, setStudioState] = useState<StudioState>(getInitialStudioState);
+  const [backdrop, setBackdrop] = useState<StageBackdrop>(() =>
+    studioState.mode === "overlay" ? "checker" : "video",
+  );
   const [copied, setCopied] = useState<CopyState>(null);
   const copyTimeoutRef = useRef<number | null>(null);
   const { activeTab, mode, drafts } = studioState;
   const config = drafts[mode];
+  const isClassicBtc = config.module === "btc-price";
+  const moduleMeta = WIDGET_MODULE_META[config.module];
   const layoutMeta = WIDGET_LAYOUT_META[config.layout];
-  const chartSupported = layoutSupportsChart(config.layout);
-  const historyEnabled = config.showChart && chartSupported;
+  const chartSupported = isClassicBtc && layoutSupportsChart(config.layout);
+  const historyEnabled = isClassicBtc && config.showChart && chartSupported;
   const { currencies } = useCurrencies();
   const { price, connectionState } = useLivePrice(config.currency);
   const { points, loading: historyLoading, error: historyError } = usePriceHistory(
@@ -67,9 +93,11 @@ export function StudioPage() {
 
   const { query: rendererQuery, url: rendererUrl, code: iframeCode, markdown: markdownCode } = widgetExport(config, mode);
   const dimensions = getWidgetDimensions(config);
-  const previewStyle: CSSProperties | undefined = mode === "embed"
-    ? { aspectRatio: layoutMeta.aspectRatio }
-    : undefined;
+  const previewStyle: CSSProperties | undefined = isClassicBtc
+    ? (mode === "embed" ? { aspectRatio: layoutMeta.aspectRatio } : undefined)
+    : config.module === "ribbon"
+      ? { width: "100%", height: "64px", maxWidth: "100%" }
+      : { aspectRatio: moduleMeta.aspectRatio, width: "min(100%, 44rem)" };
 
   useEffect(() => {
     const params = new URLSearchParams([["mode", mode], ["tab", activeTab]]);
@@ -91,9 +119,27 @@ export function StudioPage() {
     }));
   }
 
+  function selectModule(mod: WidgetModule) {
+    const defaultFilter = WIDGET_MODULE_META[mod].filters?.[0]?.id ?? "all";
+    setStudioState((current) => {
+      const curr = current.drafts[current.mode];
+      return {
+        ...current,
+        drafts: {
+          ...current.drafts,
+          [current.mode]: {
+            ...curr,
+            module: mod,
+            filter: defaultFilter,
+          },
+        },
+      };
+    });
+  }
+
   function switchTab(tab: StudioState["activeTab"]) {
     setStudioState((current) => {
-      const newMode: WidgetMode = tab === "obs" ? "overlay" : "embed";
+      const newMode: WidgetMode = tab === "obs" ? "overlay" : tab === "embed" ? "embed" : current.mode;
       return {
         ...current,
         activeTab: tab,
@@ -103,10 +149,30 @@ export function StudioPage() {
   }
 
   function switchMode(newMode: WidgetMode) {
-    setStudioState((current) => ({
-      ...current,
-      mode: newMode,
-    }));
+    setStudioState((current) => {
+      const source = current.drafts[current.mode];
+      const target = current.drafts[newMode];
+      return {
+        ...current,
+        mode: newMode,
+        drafts: {
+          ...current.drafts,
+          [newMode]: {
+            ...target,
+            module: source.module,
+            symbol: source.symbol,
+            filter: source.filter,
+            unit: source.unit,
+            skin: source.skin,
+            background: newMode === "overlay" ? "transparent" : "solid",
+            surfaceMode: newMode === "overlay" ? "glass" : "solid",
+            opacity: newMode === "overlay" ? 72 : 100,
+            legibilityShadow: newMode === "overlay",
+          },
+        },
+      };
+    });
+    setBackdrop(newMode === "overlay" ? "checker" : "light");
   }
 
   async function copy(value: string, kind: Exclude<CopyState, "error" | null>) {
@@ -175,44 +241,20 @@ export function StudioPage() {
       <header className="studio-header">
         <Brand compact />
         <h1 className="studio-header__title" translate="no">Widget Studio</h1>
-        <a href="/" aria-label="Exit Studio">← Back to price</a>
+        <a href="/" aria-label="Exit Studio">← Back to terminal</a>
       </header>
 
       <nav className="studio-tabs" role="tablist" aria-label="Studio sections">
-        <button
-          role="tab"
-          aria-selected={activeTab === "preview"}
-          aria-controls="tab-preview"
-          type="button"
-          onClick={() => switchTab("preview")}
-        >
+        <button role="tab" aria-selected={activeTab === "preview"} aria-controls="tab-preview" type="button" onClick={() => switchTab("preview")}>
           Preview
         </button>
-        <button
-          role="tab"
-          aria-selected={activeTab === "embed"}
-          aria-controls="tab-embed"
-          type="button"
-          onClick={() => switchTab("embed")}
-        >
+        <button role="tab" aria-selected={activeTab === "embed"} aria-controls="tab-embed" type="button" onClick={() => switchTab("embed")}>
           Embed
         </button>
-        <button
-          role="tab"
-          aria-selected={activeTab === "obs"}
-          aria-controls="tab-obs"
-          type="button"
-          onClick={() => switchTab("obs")}
-        >
+        <button role="tab" aria-selected={activeTab === "obs"} aria-controls="tab-obs" type="button" onClick={() => switchTab("obs")}>
           OBS
         </button>
-        <button
-          role="tab"
-          aria-selected={activeTab === "share"}
-          aria-controls="tab-share"
-          type="button"
-          onClick={() => switchTab("share")}
-        >
+        <button role="tab" aria-selected={activeTab === "share"} aria-controls="tab-share" type="button" onClick={() => switchTab("share")}>
           Share
         </button>
       </nav>
@@ -229,45 +271,82 @@ export function StudioPage() {
             <section className="studio-stage" aria-labelledby="preview-title">
               <div className="stage-bar">
                 <span className={live ? "stage-live" : "stage-stale"}>
-                  {live && "● "}{status} preview
+                  {live && "● "}{status} · {moduleMeta.label}
                 </span>
+                <div className="stage-backdrops" role="group" aria-label="Preview stage backdrop">
+                  {([
+                    ["checker", "OBS Alpha"],
+                    ["video", "Video Sim"],
+                    ["light", "Light Web"],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={backdrop === key}
+                      onClick={() => setBackdrop(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 {relativeTime && (
                   <span className="stage-meta">
-                    Updated {relativeTime} · {config.currency} index
+                    {dimensions.recommendedObs.width}×{dimensions.recommendedObs.height} OBS · {relativeTime}
                   </span>
                 )}
               </div>
-              <div className={`preview-well`} data-mode={mode} id="studio-preview">
-                <div className={`preview-widget preview-widget--${config.layout}`} style={previewStyle} data-layout={config.layout}>
-                  <WidgetRenderer config={config} mode={mode} price={price} history={points} connectionState={connectionState} historyLoading={historyLoading} historyError={historyError} />
+              <div
+                className="preview-well"
+                data-mode={mode}
+                data-backdrop={backdrop}
+                id="studio-preview"
+              >
+                <div
+                  className={`preview-widget ${isClassicBtc ? `preview-widget--${config.layout}` : "preview-widget--panel"}`}
+                  style={previewStyle}
+                  data-layout={config.layout}
+                  data-module={config.module}
+                >
+                  {isClassicBtc ? (
+                    <WidgetRenderer
+                      config={config}
+                      mode={mode}
+                      price={price}
+                      history={points}
+                      connectionState={connectionState}
+                      historyLoading={historyLoading}
+                      historyError={historyError}
+                    />
+                  ) : (
+                    <TerminalOverlay config={config} mode={mode} price={price} />
+                  )}
                 </div>
               </div>
               <p className="preview-hint">
-                {mode === "overlay" ? "Checkerboard = transparent OBS Browser Source" : "Solid stage for website embed"}
+                {moduleMeta.description} · Recommended OBS Browser Source: <strong>{dimensions.recommendedObs.width} × {dimensions.recommendedObs.height}</strong>
               </p>
             </section>
 
             <aside className="studio-rail" aria-label="Configure widget">
               <div className="rail-section">
-                <h2 className="rail-title">Layout</h2>
-                <div className="layout-grid">
-                  {WIDGET_LAYOUTS.map((layout) => (
-                    <button
-                      key={layout}
-                      aria-pressed={config.layout === layout}
-                      type="button"
-                      onClick={() => updateConfig("layout", layout)}
-                      title={WIDGET_LAYOUT_META[layout].label}
-                    >
-                      {renderLayoutIcon(layout)}
-                      <span>{WIDGET_LAYOUT_META[layout].label}</span>
-                    </button>
-                  ))}
+                <h2 className="rail-title">Panel / Module ({WIDGET_MODULES.length})</h2>
+                <div className="module-grid" role="group" aria-label="Select broadcast module">
+                  {WIDGET_MODULES.map((mod) => {
+                    const meta = WIDGET_MODULE_META[mod];
+                    return (
+                      <button
+                        key={mod}
+                        type="button"
+                        aria-pressed={config.module === mod}
+                        onClick={() => selectModule(mod)}
+                        title={meta.description}
+                      >
+                        <span className="module-grid__code">{meta.code}</span>
+                        <span className="module-grid__name">{meta.shortLabel}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-
-              <div className="rail-section">
-                <CurrencySelect currencies={currencies} value={config.currency} onChange={(value) => updateConfig("currency", value)} id="studio-currency" label="Currency" compact />
               </div>
 
               <div className="rail-section">
@@ -275,98 +354,219 @@ export function StudioPage() {
                   <span className="rail-label">Target</span>
                   <select
                     value={mode}
-                    onChange={(e) => {
-                      const newMode = e.target.value as WidgetMode;
-                      switchMode(newMode);
-                      updateConfig("background", newMode === "overlay" ? "transparent" : "solid");
-                    }}
+                    onChange={(e) => switchMode(e.target.value as WidgetMode)}
                   >
-                    <option value="overlay">OBS overlay (transparent)</option>
-                    <option value="embed">Website embed</option>
+                    <option value="overlay">OBS overlay (transparent / glass)</option>
+                    <option value="embed">Website embed (iframe)</option>
                   </select>
                 </label>
               </div>
 
-              <details className="rail-advanced">
-                <summary>Customize appearance</summary>
-                <div className="rail-advanced__body">
-                  <div className="rail-field">
-                    <span className="rail-label">Theme</span>
-                    <div className="rail-pills" role="group" aria-label="Widget theme">
-                      {WIDGET_THEMES.map((theme: WidgetTheme) => (
+              {isClassicBtc ? (
+                <>
+                  <div className="rail-section">
+                    <h2 className="rail-title">Layout</h2>
+                    <div className="layout-grid">
+                      {WIDGET_LAYOUTS.map((layout) => (
                         <button
-                          key={theme}
+                          key={layout}
+                          aria-pressed={config.layout === layout}
                           type="button"
-                          aria-pressed={config.theme === theme}
-                          onClick={() => updateConfig("theme", theme)}
+                          onClick={() => updateConfig("layout", layout)}
+                          title={WIDGET_LAYOUT_META[layout].label}
                         >
-                          {theme}
+                          {renderLayoutIcon(layout)}
+                          <span>{WIDGET_LAYOUT_META[layout].label}</span>
                         </button>
                       ))}
                     </div>
                   </div>
-
-                  {config.theme === "custom" && (
-                    <div className="rail-color-row">
-                      <label className="rail-color-field">
-                        <span>Accent</span>
+                  <div className="rail-section">
+                    <CurrencySelect currencies={currencies} value={config.currency} onChange={(value) => updateConfig("currency", value)} id="studio-currency" label="Currency" compact />
+                  </div>
+                </>
+              ) : (
+                <>
+                  {config.module === "symbol-chart" && (
+                    <div className="rail-section rail-stack">
+                      <label className="rail-field">
+                        <span className="rail-label">Symbol ticker</span>
                         <input
-                          type="color"
-                          value={`#${config.accent}`}
-                          onChange={(e) => updateConfig("accent", e.target.value.replace("#", "").toUpperCase())}
+                          type="text"
+                          className="rail-input"
+                          value={config.symbol}
+                          placeholder="NVDA, AAPL, GC=F, EURUSD=X…"
+                          onChange={(e) => updateConfig("symbol", e.target.value.toUpperCase())}
                         />
                       </label>
-                      <label className="rail-color-field">
-                        <span>Text</span>
-                        <input
-                          type="color"
-                          value={`#${config.text}`}
-                          onChange={(e) => updateConfig("text", e.target.value.replace("#", "").toUpperCase())}
-                        />
-                      </label>
-                      <label className="rail-color-field">
-                        <span>Surface</span>
-                        <input
-                          type="color"
-                          value={`#${config.surface}`}
-                          onChange={(e) => updateConfig("surface", e.target.value.replace("#", "").toUpperCase())}
-                        />
-                      </label>
+                      <div className="rail-field">
+                        <span className="rail-label">Range &amp; Style</span>
+                        <div className="rail-pills">
+                          {WIDGET_SYMBOL_RANGES.map((r: WidgetSymbolRange) => (
+                            <button key={r} type="button" aria-pressed={config.chartRange === r} onClick={() => updateConfig("chartRange", r)}>
+                              {r.toUpperCase()}
+                            </button>
+                          ))}
+                          {WIDGET_CHART_MODES.map((m: WidgetChartMode) => (
+                            <button key={m} type="button" aria-pressed={config.chartMode === m} onClick={() => updateConfig("chartMode", m)}>
+                              {m === "line" ? "Line" : "OHLC"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   )}
 
-                  <div className="rail-field">
-                    <span className="rail-label">Typography</span>
-                    <div className="rail-pills" role="group" aria-label="Widget font">
-                      {WIDGET_FONTS.map((font: WidgetFont) => (
-                        <button
-                          key={font}
-                          type="button"
-                          aria-pressed={config.font === font}
-                          onClick={() => updateConfig("font", font)}
-                        >
-                          {font}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {chartSupported && (
-                    <div className="rail-field">
-                      <span className="rail-label">History range</span>
-                      <div className="rail-pills" role="group" aria-label="Chart range">
-                        {HISTORY_RANGES.map((r) => (
+                  {moduleMeta.filters && (
+                    <div className="rail-section">
+                      <span className="rail-label">Data view / Filter</span>
+                      <div className="rail-pills">
+                        {moduleMeta.filters.map((f) => (
                           <button
-                            key={r}
+                            key={f.id}
                             type="button"
-                            aria-pressed={config.range === r}
-                            onClick={() => updateConfig("range", r)}
+                            aria-pressed={config.filter === f.id}
+                            onClick={() => updateConfig("filter", f.id)}
                           >
-                            {r.toUpperCase()}
+                            {f.label}
                           </button>
                         ))}
                       </div>
                     </div>
+                  )}
+
+                  {moduleMeta.supportsUnit && (
+                    <div className="rail-section">
+                      <span className="rail-label">Denomination unit</span>
+                      <div className="rail-pills" role="group" aria-label="Overlay denomination unit">
+                        {WIDGET_UNITS.map((u: WidgetUnit) => (
+                          <button key={u} type="button" aria-pressed={config.unit === u} onClick={() => updateConfig("unit", u)}>
+                            {u.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <details className="rail-advanced" open={!isClassicBtc}>
+                <summary>Customize appearance</summary>
+                <div className="rail-advanced__body">
+                  {isClassicBtc ? (
+                    <>
+                      <div className="rail-field">
+                        <span className="rail-label">Theme</span>
+                        <div className="rail-pills" role="group" aria-label="Widget theme">
+                          {WIDGET_THEMES.map((theme: WidgetTheme) => (
+                            <button key={theme} type="button" aria-pressed={config.theme === theme} onClick={() => updateConfig("theme", theme)}>
+                              {theme}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {config.theme === "custom" && (
+                        <div className="rail-color-row">
+                          <label className="rail-color-field">
+                            <span>Accent</span>
+                            <input type="color" value={`#${config.accent}`} onChange={(e) => updateConfig("accent", e.target.value.replace("#", "").toUpperCase())} />
+                          </label>
+                          <label className="rail-color-field">
+                            <span>Text</span>
+                            <input type="color" value={`#${config.text}`} onChange={(e) => updateConfig("text", e.target.value.replace("#", "").toUpperCase())} />
+                          </label>
+                          <label className="rail-color-field">
+                            <span>Surface</span>
+                            <input type="color" value={`#${config.surface}`} onChange={(e) => updateConfig("surface", e.target.value.replace("#", "").toUpperCase())} />
+                          </label>
+                        </div>
+                      )}
+
+                      <div className="rail-field">
+                        <span className="rail-label">Typography</span>
+                        <div className="rail-pills" role="group" aria-label="Widget font">
+                          {WIDGET_FONTS.map((font: WidgetFont) => (
+                            <button key={font} type="button" aria-pressed={config.font === font} onClick={() => updateConfig("font", font)}>
+                              {font}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {chartSupported && (
+                        <div className="rail-field">
+                          <span className="rail-label">History range</span>
+                          <div className="rail-pills" role="group" aria-label="Chart range">
+                            {HISTORY_RANGES.map((r) => (
+                              <button key={r} type="button" aria-pressed={config.range === r} onClick={() => updateConfig("range", r)}>
+                                {r.toUpperCase()}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="rail-field">
+                        <span className="rail-label">Screen Transparency</span>
+                        <div className="rail-pills" role="group" aria-label="Overlay surface transparency">
+                          {WIDGET_SURFACE_MODES.map((sm: WidgetSurfaceMode) => (
+                            <button
+                              key={sm}
+                              type="button"
+                              aria-pressed={config.surfaceMode === sm}
+                              onClick={() => {
+                                updateConfig("surfaceMode", sm);
+                                updateConfig("background", sm === "solid" ? "solid" : "transparent");
+                                if (sm === "glass" && config.opacity === 0) updateConfig("opacity", 72);
+                                if (sm === "solid") updateConfig("opacity", 100);
+                              }}
+                            >
+                              {sm === "transparent" ? "Alpha" : sm === "glass" ? "Glass Blur" : "Solid"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <label className="rail-field">
+                        <span className="rail-label">Surface Opacity · {config.opacity}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={config.opacity}
+                          onChange={(e) => updateConfig("opacity", Number(e.target.value))}
+                        />
+                      </label>
+
+                      <div className="rail-field">
+                        <span className="rail-label">Skin</span>
+                        <div className="rail-pills" role="group" aria-label="Overlay visual skin">
+                          {WIDGET_SKINS.map((sk: WidgetSkin) => (
+                            <button key={sk} type="button" aria-pressed={config.skin === sk} onClick={() => updateConfig("skin", sk)}>
+                              {sk}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {!["ribbon", "symbol-chart", "derivatives", "onchain", "geopolitics"].includes(config.module) && (
+                        <label className="rail-field">
+                          <span className="rail-label">Items shown · {config.limit}</span>
+                          <input
+                            type="range"
+                            min={3}
+                            max={18}
+                            step={1}
+                            value={config.limit}
+                            onChange={(e) => updateConfig("limit", Number(e.target.value))}
+                          />
+                        </label>
+                      )}
+                    </>
                   )}
 
                   <label className="rail-field">
@@ -382,33 +582,38 @@ export function StudioPage() {
                   </label>
 
                   <div className="rail-toggles">
-                    <label className="rail-toggle">
-                      <input
-                        type="checkbox"
-                        checked={config.showChange}
-                        onChange={(e) => updateConfig("showChange", e.target.checked)}
-                      />
-                      <span>Show 24h change</span>
-                    </label>
-                    {chartSupported && (
-                      <label className="rail-toggle">
-                        <input
-                          type="checkbox"
-                          checked={config.showChart}
-                          onChange={(e) => updateConfig("showChart", e.target.checked)}
-                        />
-                        <span>Show chart</span>
-                      </label>
-                    )}
-                    {chartSupported && config.showChart && config.currency === "USD" && (
-                      <label className="rail-toggle">
-                        <input
-                          type="checkbox"
-                          checked={config.showVolume}
-                          onChange={(e) => updateConfig("showVolume", e.target.checked)}
-                        />
-                        <span>Show volume</span>
-                      </label>
+                    {isClassicBtc ? (
+                      <>
+                        <label className="rail-toggle">
+                          <input type="checkbox" checked={config.showChange} onChange={(e) => updateConfig("showChange", e.target.checked)} />
+                          <span>Show 24h change</span>
+                        </label>
+                        {chartSupported && (
+                          <label className="rail-toggle">
+                            <input type="checkbox" checked={config.showChart} onChange={(e) => updateConfig("showChart", e.target.checked)} />
+                            <span>Show chart</span>
+                          </label>
+                        )}
+                        {chartSupported && config.showChart && config.currency === "USD" && (
+                          <label className="rail-toggle">
+                            <input type="checkbox" checked={config.showVolume} onChange={(e) => updateConfig("showVolume", e.target.checked)} />
+                            <span>Show volume</span>
+                          </label>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {config.module !== "ribbon" && (
+                          <label className="rail-toggle">
+                            <input type="checkbox" checked={config.showHeader} onChange={(e) => updateConfig("showHeader", e.target.checked)} />
+                            <span>Show module header</span>
+                          </label>
+                        )}
+                        <label className="rail-toggle">
+                          <input type="checkbox" checked={config.legibilityShadow} onChange={(e) => updateConfig("legibilityShadow", e.target.checked)} />
+                          <span>Broadcast text shadow (clarity over video)</span>
+                        </label>
+                      </>
                     )}
                   </div>
                 </div>
@@ -417,7 +622,7 @@ export function StudioPage() {
               <div className="export-dock">
                 <h2 className="rail-title">Export</h2>
                 <div className="export-meta">
-                  <span>{dimensions.minWidth} × {dimensions.minHeight}</span>
+                  <span>{dimensions.recommendedObs.width} × {dimensions.recommendedObs.height}</span>
                   <span>{mode === "overlay" ? "Browser Source" : "Embed"}</span>
                 </div>
                 <div className="export-url">{rendererUrl}</div>
@@ -444,10 +649,10 @@ export function StudioPage() {
         >
           <div className="export-content">
             <div className="export-header">
-              <h2>Embed code</h2>
+              <h2>Embed code · {moduleMeta.label}</h2>
               <span className="free-badge">Free · No account</span>
             </div>
-            <p className="export-description">Paste this iframe code into your website to display the Bitcoin price widget.</p>
+            <p className="export-description">Paste this iframe code into your website to embed live PRICEB.TC market data.</p>
             <div className="export-field-full">
               <label htmlFor="embed-code">IFRAME CODE</label>
               <textarea id="embed-code" name="embed-code" autoComplete="off" spellCheck={false} readOnly value={iframeCode} rows={6} />
@@ -471,7 +676,7 @@ export function StudioPage() {
         >
           <div className="export-content">
             <div className="export-header">
-              <h2>OBS Browser Source</h2>
+              <h2>OBS Browser Source · {moduleMeta.label}</h2>
               <span className="free-badge">Free · No account</span>
             </div>
             <div className="obs-steps">
@@ -486,14 +691,14 @@ export function StudioPage() {
                 <span className="obs-step-number">2</span>
                 <div className="obs-step-content">
                   <h3>Paste URL below</h3>
-                  <p>Copy the Browser Source URL and paste it into the URL field in OBS.</p>
+                  <p>Copy the transparent Browser Source URL and paste it into the URL field in OBS.</p>
                 </div>
               </div>
               <div className="obs-step">
                 <span className="obs-step-number">3</span>
                 <div className="obs-step-content">
                   <h3>Configure canvas</h3>
-                  <p>Set Width to <strong>1920</strong> and Height to <strong>1080</strong>. Turn off "Shutdown source when not visible".</p>
+                  <p>Set Width to <strong>{dimensions.recommendedObs.width}</strong> and Height to <strong>{dimensions.recommendedObs.height}</strong>. Turn off "Shutdown source when not visible".</p>
                 </div>
               </div>
             </div>
@@ -515,11 +720,11 @@ export function StudioPage() {
         >
           <div className="export-content">
             <div className="export-header">
-              <h2>Share widget</h2>
+              <h2>Share overlay · {moduleMeta.label}</h2>
               <span className="free-badge">Free · No account</span>
             </div>
-            <p className="export-description">Share your customized Bitcoin price widget using a direct link or markdown embed.</p>
-            
+            <p className="export-description">Share your customized PRICEB.TC panel or overlay using a direct link or markdown embed.</p>
+
             <div className="export-field-full">
               <label htmlFor="share-url">WIDGET URL</label>
               <input id="share-url" name="share-url" autoComplete="off" spellCheck={false} readOnly value={rendererUrl} />
@@ -533,19 +738,19 @@ export function StudioPage() {
             </div>
 
             <div className="share-dimensions">
-              <h3>Widget dimensions</h3>
+              <h3>Recommended dimensions</h3>
               <div className="dimension-grid">
                 <div className="dimension-item">
                   <span className="dimension-label">ASPECT RATIO</span>
                   <span className="dimension-value">{dimensions.aspectLabel}</span>
                 </div>
                 <div className="dimension-item">
-                  <span className="dimension-label">MIN WIDTH</span>
-                  <span className="dimension-value">{dimensions.minWidth}px</span>
+                  <span className="dimension-label">OBS WIDTH</span>
+                  <span className="dimension-value">{dimensions.recommendedObs.width}px</span>
                 </div>
                 <div className="dimension-item">
-                  <span className="dimension-label">MIN HEIGHT</span>
-                  <span className="dimension-value">{dimensions.minHeight}px</span>
+                  <span className="dimension-label">OBS HEIGHT</span>
+                  <span className="dimension-value">{dimensions.recommendedObs.height}px</span>
                 </div>
               </div>
             </div>

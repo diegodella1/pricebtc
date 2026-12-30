@@ -9,7 +9,7 @@
     "/sponsors",
     "/methodology",
     "/price-history",
-    "/terminal",
+    "/price",
     "/bitcoin-bloomberg-terminal",
     "/free-bloomberg-terminal-alternative",
     "/crypto-stock-market-heatmap",
@@ -120,11 +120,11 @@
       "sections": [
         [
           "A free crypto & equities finance terminal with no account, paywall, or install friction",
-          "Traditional institutional market terminals cost $24,000+ per year. PRICEB.TC Terminal (/terminal) brings 19 live panels — Bitcoin spot & L2 order flow, interactive multi-symbol charts, a Finviz-style sector heatmap, custom stock watchlist, Forex pairs, global commodities futures, Nasdaq earnings & IPO calendars, Benzinga/Motley Fool/MarketWatch/CNBC newswires, Polymarket prediction odds, corporate BTC treasuries & US Spot ETFs, 190+ countries macro, and maritime chokepoints — into a fast, zero-scroll browser workspace and installable desktop/mobile PWA with zero sign-up."
+          "Traditional institutional market terminals cost $24,000+ per year. PRICEB.TC Terminal (https://priceb.tc/) brings 19 live panels — Bitcoin spot & L2 order flow, interactive multi-symbol charts, a Finviz-style sector heatmap, custom stock watchlist, Forex Cross-Rates Matrix, global commodities futures, Nasdaq earnings & IPO calendars, Benzinga/Motley Fool/MarketWatch/CNBC newswires, Polymarket prediction odds, corporate BTC treasuries & US Spot ETFs, 190+ countries macro, and maritime chokepoints — into a fast, zero-scroll browser workspace and installable desktop/mobile PWA with zero sign-up."
         ],
         [
           "Keyboard-first Ctrl+K command palette, 4 terminal skins & zero-scroll 2D Bento grid",
-          "Press Ctrl+K (or `) from anywhere inside /terminal to run Bloomberg-style mnemonics (BTCX, CHART, MAP, FLOW, EQ, FX, CAL, PM, BTCT, GEO, SEC, GDP, CMD, NEWS, SATS, BLOOM, DES XAU). All 5 default presets (Full Bento, Equities, Trader Desk, Macro & Risk, Bitcoin Core) auto-fit cleanly inside a single desktop viewport with zero vertical scroll, drag-and-drop reordering, edge resizing, 1H/2H heights, 4 pro skins (Dark, Bloom Amber, Desk, CRT), and a clickable DES triple-unit USD/BTC/SATS asset inspector."
+          "Press Ctrl+K (or `) from anywhere inside PRICEB.TC Terminal (/) to run Bloomberg-style mnemonics (BTCX, CHART, MAP, FLOW, EQ, FX, CAL, PM, BTCT, GEO, SEC, GDP, CMD, NEWS, SATS, BLOOM, DES XAU). All 6 default presets (Full Bento, Equities, Trader Desk, Desk + TV, Macro & Risk, Bitcoin Core) auto-fit cleanly inside a single desktop viewport with zero vertical scroll, drag-and-drop reordering, edge resizing, 1H/2H heights, 4 pro skins (Dark, Bloom Amber, Desk, CRT), and a clickable DES triple-unit USD/BTC/SATS asset inspector."
         ],
         [
           "Market Heatmap, Interactive Symbol Chart, Custom Watchlist & Calendars",
@@ -152,7 +152,7 @@
       "sections": [
         [
           "Why retail traders, researchers, and AI builders look for a free Bloomberg alternative",
-          "A Bloomberg Terminal seat costs roughly $24,000–$28,000 per year, while most web alternatives gate watchlists, macro tables, newswires, or API exports behind subscriptions and mandatory accounts. PRICEB.TC Terminal (/terminal) delivers a keyboard-first, single-screen financial cockpit completely free in any browser or installable PWA — with zero login and direct public JSON/Markdown feeds."
+          "A Bloomberg Terminal seat costs roughly $24,000–$28,000 per year, while most web alternatives gate watchlists, macro tables, newswires, or API exports behind subscriptions and mandatory accounts. PRICEB.TC Terminal (https://priceb.tc/) delivers a keyboard-first, single-screen financial cockpit completely free in any browser or installable PWA — with zero login and direct public JSON/Markdown feeds."
         ],
         [
           "Side-by-side comparison: Institutional & freemium terminals vs PRICEB.TC",
@@ -176,7 +176,7 @@
       "sections": [
         [
           "One-screen sector heatmap linked directly to live interactive charts",
-          "The Market Heatmap (MAP) inside PRICEB.TC Terminal (/terminal?preset=equities) color-codes daily performance across Big Tech & AI (NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, AMD, PLTR), Crypto equities (MSTR, COIN, MARA, RIOT, HOOD), US Spot BTC ETFs (IBIT, FBTC, ARKB, BITB), Financials, Energy, Healthcare, Commodities Futures, and Forex."
+          "The Market Heatmap (MAP) inside PRICEB.TC Terminal (/?preset=equities) color-codes daily performance across Big Tech & AI (NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, AMD, PLTR), Crypto equities (MSTR, COIN, MARA, RIOT, HOOD), US Spot BTC ETFs (IBIT, FBTC, ARKB, BITB), Financials, Energy, Healthcare, Commodities Futures, and Forex."
         ],
         [
           "Click any tile or type any ticker to update the chart instantly",
@@ -196,7 +196,7 @@
       "sections": [
         [
           "Live corporate Bitcoin treasury rankings valued against real-time BTC/USD",
-          "The BTCT panel inside PRICEB.TC Terminal (/terminal?preset=core) aggregates public company Bitcoin holdings from the CoinGecko Public Treasury API (cached reliably on disk) and continuously re-values each treasury's holdings against our live two-venue BTC/USD spot index — showing exact BTC held, USD/BTC/SATS valuation, and share of the fixed 21,000,000 Bitcoin supply."
+          "The BTCT panel inside PRICEB.TC Terminal (/?preset=core) aggregates public company Bitcoin holdings from the CoinGecko Public Treasury API (cached reliably on disk) and continuously re-values each treasury's holdings against our live two-venue BTC/USD spot index — showing exact BTC held, USD/BTC/SATS valuation, and share of the fixed 21,000,000 Bitcoin supply."
         ],
         [
           "US Spot Bitcoin ETFs side-by-side with corporate treasuries",
@@ -216,7 +216,7 @@
       "sections": [
         [
           "Instant global USD | BTC | SATS unit switching across 19 live panels",
-          "Open PRICEB.TC Terminal on a Bitcoin standard (/terminal?unit=sats or press Ctrl+K and type SATS or BTC) to re-denominate global market caps, Gold (XAU), Silver, WTI Oil, Wheat, S&P 500, Big Tech equities, Polymarket volume, corporate treasuries, futures open interest, and 190+ countries' World Bank GDP in real time."
+          "Open PRICEB.TC Terminal on a Bitcoin standard (/?unit=sats or press Ctrl+K and type SATS or BTC) to re-denominate global market caps, Gold (XAU), Silver, WTI Oil, Wheat, S&P 500, Big Tech equities, Polymarket volume, corporate treasuries, futures open interest, and 190+ countries' World Bank GDP in real time."
         ],
         [
           "Live 1 BTC in Gold (XAU) ratio & DES triple-unit Asset Inspector",
@@ -236,7 +236,7 @@
       "sections": [
         [
           "Evidence-based maritime chokepoint tracking — never fabricated alerts",
-          "The GEO panel inside PRICEB.TC Terminal (/terminal?preset=macro) monitors 6 critical global maritime trade arteries — Strait of Hormuz (~20% global oil & LNG), Bab el-Mandeb / Red Sea (~12% seaborne trade), Suez Canal (~30% containers), Panama Canal, Strait of Malacca (~25% traded goods), and the Black Sea / Bosporus grain corridor. Every WATCH or DISRUPTION status is derived strictly from live gCaptain Maritime, BBC World, and Al Jazeera RSS feeds and links directly to the source headline."
+          "The GEO panel inside PRICEB.TC Terminal (/?preset=macro) monitors 6 critical global maritime trade arteries — Strait of Hormuz (~20% global oil & LNG), Bab el-Mandeb / Red Sea (~12% seaborne trade), Suez Canal (~30% containers), Panama Canal, Strait of Malacca (~25% traded goods), and the Black Sea / Bosporus grain corridor. Every WATCH or DISRUPTION status is derived strictly from live gCaptain Maritime, BBC World, and Al Jazeera RSS feeds and links directly to the source headline."
         ],
         [
           "Paired with live Oil, Natural Gas, Wheat, Polymarket odds & CISA KEV cyber alerts",

@@ -142,6 +142,10 @@ function registerResponsePolicies(app: FastifyInstance): void {
     if (normalized === "/bitcoin-price-updates" || normalized === "/price-methodology") {
       return reply.redirect(`/methodology${url.search}`, 301);
     }
+
+    if (normalized === "/terminal") {
+      return reply.redirect(`/${url.search}`, 308);
+    }
     
     if ((seoPages.indexable.includes(normalized) || ["/embed", "/overlay"].includes(normalized)) && normalized !== url.pathname) {
       return reply.redirect(`${normalized}${url.search}`, 308);
@@ -152,7 +156,7 @@ function registerResponsePolicies(app: FastifyInstance): void {
     const rawPath = request.url.split("?", 1)[0] ?? "/";
     const path = rawPath.replace(/\/+$/, "") || "/";
     const isRenderer = path === "/embed" || path === "/overlay";
-    const isTerminal = path === "/terminal";
+    const isTerminal = path === "/" || path === "/terminal";
     const framePolicy = isRenderer ? "*" : "'none'";
     const frameSrcPolicy = isTerminal ? " frame-src https://www.youtube-nocookie.com https://www.youtube.com;" : "";
     reply.header(
@@ -276,7 +280,7 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
       "# PRICEB.TC Free Bitcoin Bloomberg Terminal — Live Snapshot",
       "",
       `- Updated: ${snap.updatedAt}`,
-      `- Canonical Terminal: https://priceb.tc/terminal`,
+      `- Canonical Terminal: https://priceb.tc/`,
       `- JSON API: https://priceb.tc/api/terminal`,
       "",
       "## Bitcoin Spot",
@@ -361,7 +365,7 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     reply
       .header("Cache-Control", "no-store")
       .header("X-Robots-Tag", "noindex, follow")
-      .header("Link", '<https://priceb.tc/terminal>; rel="canonical"')
+      .header("Link", '<https://priceb.tc/>; rel="canonical"')
       .type("text/markdown; charset=utf-8");
     return `${lines.join("\n")}\n`;
   });
@@ -591,7 +595,7 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
   const documents = new Map([
     ...seoPages.guides.map(guide => [guide.path, `${guide.path.slice(1)}/index.html`] as [string, string]),
     ["/", "index.html"],
-    ["/terminal", "terminal/index.html"],
+    ["/price", "price/index.html"],
     ["/about", "about/index.html"],
     ["/faq", "faq/index.html"],
     ["/studio", "studio/index.html"],
@@ -615,30 +619,34 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
       if (route === "/") {
         let template = templates.get(filename);
         if (!template) { template = readFile(join(frontendRoot, filename), "utf8"); templates.set(filename, template); }
-        
+
         const query = request.query as Record<string, unknown>;
         const currency = typeof query.currency === "string" && /^[A-Z]{3}$/.test(query.currency.toUpperCase()) && options.fx.supportsCurrency(query.currency.toUpperCase()) ? query.currency.toUpperCase() : "USD";
-        
+
+        const price = readObservation(options, currency);
+        const snap = await Promise.race([
+          terminalService.getSnapshot().catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_200)),
+        ]);
+        reply.header("Cache-Control", "no-store").type("text/html; charset=utf-8");
+        let html = await template;
+        html = html.replace("<!--PRICE_SNAPSHOT-->", renderPriceSnapshot(price));
+        html = html.replace("<!--TERMINAL_SNAPSHOT-->", renderTerminalSnapshot(price, snap));
+        html = injectOgMeta(html, price, currency);
+        return html;
+      }
+      if (route === "/price") {
+        let template = templates.get(filename);
+        if (!template) { template = readFile(join(frontendRoot, filename), "utf8"); templates.set(filename, template); }
+
+        const query = request.query as Record<string, unknown>;
+        const currency = typeof query.currency === "string" && /^[A-Z]{3}$/.test(query.currency.toUpperCase()) && options.fx.supportsCurrency(query.currency.toUpperCase()) ? query.currency.toUpperCase() : "USD";
+
         const price = readObservation(options, currency);
         reply.header("Cache-Control", "no-store").type("text/html; charset=utf-8");
         let html = await template;
         html = html.replace("<!--PRICE_SNAPSHOT-->", renderPriceSnapshot(price));
         html = injectOgMeta(html, price, currency);
-        return html;
-      }
-      if (route === "/terminal") {
-        let template = templates.get(filename);
-        if (!template) {
-          template = readFile(join(frontendRoot, filename), "utf8");
-          templates.set(filename, template);
-        }
-        const price = readObservation(options, "USD");
-        const snap = await Promise.race([
-          terminalService.getSnapshot().catch(() => null),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_200)),
-        ]);
-        const html = (await template).replace("<!--TERMINAL_SNAPSHOT-->", renderTerminalSnapshot(price, snap));
-        reply.header("Cache-Control", "no-cache").type("text/html; charset=utf-8");
         return html;
       }
       if (["/leaderboard", "/history"].includes(route)) reply.header("X-Robots-Tag", "noindex, follow");

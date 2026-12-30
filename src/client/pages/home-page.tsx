@@ -329,7 +329,7 @@ export function HomePage() {
             <p className="free-util__desc">Draggable Bloomberg-style dashboard (order book, mempool fees, gold, oil, S&amp;P 500, GDP &amp; live TV) plus free OBS overlays.</p>
           </div>
           <div className="free-util__links">
-            <a className="btn-loop" href="/terminal">Open Terminal →</a>
+            <a className="btn-loop" href="/">Open Terminal →</a>
             <a className="quiet" href="/studio?mode=overlay">OBS Studio</a>
             <a className="quiet" href="/bitcoin-price-widget">Embed widget</a>
           </div>

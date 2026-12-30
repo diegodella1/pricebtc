@@ -8,7 +8,8 @@ import { renderPriceSnapshot, injectOgMeta } from "../src/server/seo.js";
 import type { MarketSnapshot } from "../src/shared/contracts.js";
 
 const cleanup: (() => Promise<unknown>)[] = [];
-const applicationShell = '<html><h1>Live Bitcoin price</h1><!--PRICE_SNAPSHOT--><script type="module" src="/assets/app.js"></script></html>';
+const applicationShell = '<html><h1>PRICEB.TC Terminal</h1><!--PRICE_SNAPSHOT--><!--TERMINAL_SNAPSHOT--><script type="module" src="/assets/app.js"></script></html>';
+const priceShell = '<html><h1>Live Bitcoin price</h1><!--PRICE_SNAPSHOT--><script type="module" src="/assets/app.js"></script></html>';
 const apiShell = '<html><h1>PRICEB.TC Bitcoin Price API</h1><script type="module" src="/assets/app.js"></script></html>';
 afterEach(async () => { for (const task of cleanup.reverse()) await task(); cleanup.length = 0; });
 
@@ -24,8 +25,8 @@ async function frontend(snapshot: MarketSnapshot | null, state: "live" | "degrad
   await writeFile(join(root, "about/index.html"), '<html lang="en"><h1>About PRICEB.TC</h1></html>');
   await mkdir(join(root, "faq"));
   await writeFile(join(root, "faq/index.html"), '<html lang="en"><h1>PRICEB.TC FAQ</h1></html>');
-  await mkdir(join(root, "terminal"));
-  await writeFile(join(root, "terminal/index.html"), '<html lang="en"><h1>PRICEB.TC Terminal</h1><!--TERMINAL_SNAPSHOT--></html>');
+  await mkdir(join(root, "price"));
+  await writeFile(join(root, "price/index.html"), priceShell);
   for (const name of ["robots.txt", "sitemap.xml", "llms.txt", "openapi.json"]) await writeFile(join(root, name), "public");
   const app = buildApp({
     plausible: new PlausibleService(),
@@ -178,27 +179,35 @@ describe("crawlable price documents", () => {
     expect(ogMatch1?.[1]).not.toBe(ogMatch2?.[1]);
   });
 
-  it("serves /terminal.md as live no-store Markdown with canonical link to /terminal", async () => {
+  it("serves /terminal.md as live no-store Markdown with canonical link to /", async () => {
     const timestamp = new Date().toISOString();
     const app = await frontend({ priceUsd: "95123.45", change24h: 1.8, marketTimestamp: timestamp, receivedAt: timestamp, sequence: 1, high24h: null, low24h: null, volume24h: null });
     const response = await app.inject("/terminal.md");
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toContain("text/markdown");
     expect(response.headers["cache-control"]).toBe("no-store");
-    expect(response.headers.link).toContain("https://priceb.tc/terminal");
+    expect(response.headers.link).toContain("https://priceb.tc/");
     expect(response.body).toContain("PRICEB.TC Free Bitcoin Bloomberg Terminal");
     expect(response.body).toContain("$95,123.45");
   });
 
-  it("injects live SSR snapshot into /terminal HTML and serves alternate markdown Link header", async () => {
+  it("injects live SSR snapshot into / (Terminal Home), redirects /terminal to /, and serves /price", async () => {
     const timestamp = new Date().toISOString();
     const app = await frontend({ priceUsd: "95123.45", change24h: 1.8, marketTimestamp: timestamp, receivedAt: timestamp, sequence: 1, high24h: null, low24h: null, volume24h: null });
-    const response = await app.inject("/terminal");
+    const response = await app.inject("/");
     expect(response.statusCode).toBe(200);
     expect(response.headers.link).toContain("https://priceb.tc/terminal.md");
     expect(response.body).toContain("Live Market &amp; Terminal Snapshot");
     expect(response.body).toContain("$95,123.45");
     expect(response.body).toContain("35.1 oz");
     expect(response.body).not.toContain("<!--TERMINAL_SNAPSHOT-->");
+
+    const legacy = await app.inject("/terminal?preset=equities&skin=bloom");
+    expect(legacy.statusCode).toBe(308);
+    expect(legacy.headers.location).toBe("/?preset=equities&skin=bloom");
+
+    const spot = await app.inject("/price");
+    expect(spot.statusCode).toBe(200);
+    expect(spot.body).toContain("$95,123.45");
   });
 });

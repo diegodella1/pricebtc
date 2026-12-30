@@ -93,4 +93,44 @@ describe("widget config", () => {
     expect(layoutSupportsChart("price")).toBe(false);
     expect(layoutSupportsChart("lower-third")).toBe(false);
   });
+
+  it("parses and round-trips terminal broadcast panel modules safely", () => {
+    const query = serializeWidgetConfig({
+      ...DEFAULT_OVERLAY_CONFIG,
+      module: "forex-matrix",
+      skin: "bloom",
+      unit: "sats",
+      surfaceMode: "glass",
+      opacity: 65,
+      filter: "7x7",
+      showHeader: false,
+      legibilityShadow: true,
+      limit: 8,
+    });
+    expect(parseWidgetConfig(query, "overlay")).toMatchObject({
+      module: "forex-matrix",
+      skin: "bloom",
+      unit: "sats",
+      surfaceMode: "glass",
+      opacity: 65,
+      filter: "7x7",
+      showHeader: false,
+      legibilityShadow: true,
+      limit: 8,
+    });
+
+    const chartQuery = serializeWidgetConfig({
+      ...DEFAULT_OVERLAY_CONFIG,
+      module: "symbol-chart",
+      symbol: "GC=F",
+      chartMode: "candles",
+      chartRange: "6mo",
+    });
+    expect(parseWidgetConfig(chartQuery, "overlay")).toMatchObject({
+      module: "symbol-chart",
+      symbol: "GC=F",
+      chartMode: "candles",
+      chartRange: "6mo",
+    });
+  });
 });

@@ -3,10 +3,10 @@
   "info": {
     "title": "PRICEB.TC Free Bitcoin Bloomberg Terminal & Market API",
     "version": "2.0.0",
-    "description": "Free, zero-API-key public JSON and Markdown endpoints powering the PRICEB.TC Bitcoin Bloomberg Terminal (/terminal): two-venue BTC/USD VWAP index, Coinbase Level-2 order book & whale tape, multi-symbol interactive OHLCV charts, Polymarket binary odds, public corporate BTC treasuries, Nasdaq earnings & IPO calendars, World Bank macro for 190+ nations, maritime chokepoints, CISA KEV cyber/crypto alerts, and financial newswires.",
+    "description": "Free, zero-API-key public JSON and Markdown endpoints powering the PRICEB.TC Bitcoin Bloomberg Terminal (https://priceb.tc/): two-venue BTC/USD VWAP index, Coinbase Level-2 order book & whale tape, multi-symbol interactive OHLCV charts, Polymarket binary odds, public corporate BTC treasuries, Nasdaq earnings & IPO calendars, World Bank macro for 190+ nations, maritime chokepoints, CISA KEV cyber/crypto alerts, and financial newswires.",
     "contact": {
       "name": "PRICEB.TC",
-      "url": "https://priceb.tc/terminal",
+      "url": "https://priceb.tc/",
       "email": "contact@foreign.rodeo"
     }
   },

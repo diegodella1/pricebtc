@@ -46,13 +46,13 @@
   },
   {
     "question": "What is PRICEB.TC Terminal and is it really free without an account?",
-    "answer": "PRICEB.TC Terminal (/terminal) is a free, zero-account Bitcoin Bloomberg Terminal and installable mobile/desktop PWA with 19 zero-scroll 2D Bento panels: live BTC/USD spot & candles, interactive multi-symbol stock/FX/futures charts, a color-coded Market Heatmap, custom Watchlist, Forex pairs, Global Commodities Futures, Nasdaq Earnings & IPO calendars, Benzinga/Motley Fool/MarketWatch/CNBC newswires, Polymarket odds, public corporate BTC treasuries & US Spot ETFs, 190+ countries World Bank macro, maritime trade chokepoints, CISA KEV cyber/crypto alerts, and live financial TV.",
-    "links": [["/terminal", "Open PRICEB.TC Terminal"], ["/free-bloomberg-terminal-alternative", "Bloomberg Terminal comparison"], ["/bitcoin-bloomberg-terminal", "Terminal architecture guide"]]
+    "answer": "PRICEB.TC Terminal (https://priceb.tc/) is a free, zero-account Bitcoin Bloomberg Terminal and installable mobile/desktop PWA with 19 zero-scroll 2D Bento panels: live BTC/USD spot & candles, interactive multi-symbol stock/FX/futures charts, a color-coded Market Heatmap, custom Watchlist, Forex Cross-Rates Matrix, Global Commodities Futures, Nasdaq Earnings & IPO calendars, Benzinga/Motley Fool/MarketWatch/CNBC newswires, Polymarket odds, public corporate BTC treasuries & US Spot ETFs, 190+ countries World Bank macro, maritime trade chokepoints, CISA KEV cyber/crypto alerts, live financial TV, and transparent OBS panel overlays.",
+    "links": [["/", "Open PRICEB.TC Terminal"], ["/free-bloomberg-terminal-alternative", "Bloomberg Terminal comparison"], ["/bitcoin-bloomberg-terminal", "Terminal architecture guide"]]
   },
   {
     "question": "Can I price Gold, stocks, and world GDP in Bitcoin or Satoshis?",
-    "answer": "Yes. Inside /terminal, switch the denomination bar between USD, BTC, and SATS (or press Ctrl+K and type SATS or DES XAU) to re-price commodities, equities, Polymarket volume, corporate treasuries, and 190+ countries' GDP live on a Bitcoin standard.",
-    "links": [["/terminal?unit=sats", "Open Terminal in SATS"], ["/price-gold-stocks-in-satoshis", "Bitcoin & SATS pricing guide"]]
+    "answer": "Yes. Inside PRICEB.TC Terminal (/), switch the denomination bar between USD, BTC, and SATS (or press Ctrl+K and type SATS or DES XAU) to re-price commodities, equities, Polymarket volume, corporate treasuries, and 190+ countries' GDP live on a Bitcoin standard.",
+    "links": [["/?unit=sats", "Open Terminal in SATS"], ["/price-gold-stocks-in-satoshis", "Bitcoin & SATS pricing guide"]]
   },
   {
     "question": "Is this financial advice?",
