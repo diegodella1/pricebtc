@@ -215,7 +215,14 @@ const PRESETS: Record<PresetId, PresetSpec> = {
   },
 };
 
-const QUICK_BAR_PRESETS: PresetId[] = ["full", "btc-std", "equities", "trader", "macro", "tv"];
+const QUICK_BAR_PRESETS: Array<{ id: PresetId; shortLabel: string }> = [
+  { id: "full", shortLabel: "Full Bento" },
+  { id: "btc-std", shortLabel: "BTC Std" },
+  { id: "equities", shortLabel: "Wall St" },
+  { id: "trader", shortLabel: "Trader" },
+  { id: "macro", shortLabel: "Macro" },
+  { id: "tv", shortLabel: "TV" },
+];
 
 const TV_CHANNELS = TERMINAL_TV_CHANNELS;
 
@@ -3001,10 +3008,11 @@ export function TerminalPage() {
       <a className="skip-link" href="#terminal-grid">Skip to terminal</a>
       {!zenMode && <SiteHeader />}
 
-      {/* Top Live Ticker Tape (Interactive 1-click navigation) */}
+      {/* Top Live Ticker Tape (Interactive 1-click navigation + Pinned World Market Clocks) */}
       <div className="terminal-ribbon" aria-label="Live market ticker ribbon">
         <div className="terminal-ribbon__inner">
-          <button type="button" className="ribbon-item ribbon-item--accent ribbon-item--btn" onClick={() => jumpToPanel("btc-chart")} title="Jump to BTC Live Market">
+          <div className="terminal-ribbon__tape">
+            <button type="button" className="ribbon-item ribbon-item--accent ribbon-item--btn" onClick={() => jumpToPanel("btc-chart")} title="Jump to BTC Live Market">
             <span>BTC/{currency}</span>
             <strong>{price ? formatPrice(price.price, currency) : "—"}</strong>
             {price && <em className={price.change24h >= 0 ? "is-positive" : "is-negative"}>{formatPercent(price.change24h)}</em>}
@@ -3092,7 +3100,7 @@ export function TerminalPage() {
               <strong>{terminal.sentiment.value} {terminal.sentiment.label}</strong>
             </button>
           )}
-          <i className="ribbon-sep" aria-hidden="true" />
+          </div>
           <div className="ribbon-clocks" aria-label="World market sessions">
             {worldClocks.map((clk) => (
               <span key={clk.id} className={`ribbon-clock is-${clk.session.toLowerCase().replace("/", "")}`} title={`${clk.label} — ${clk.session}`}>
@@ -3116,15 +3124,15 @@ export function TerminalPage() {
               {live ? "● LIVE" : "SYNC"}
             </span>
             <div className="terminal-presets" role="group" aria-label="Workspace presets">
-              {QUICK_BAR_PRESETS.map((key, idx) => (
+              {QUICK_BAR_PRESETS.map(({ id: key, shortLabel }, idx) => (
                 <button
                   key={key}
                   type="button"
                   aria-pressed={preset === key}
-                  title={`${PRESETS[key].description} (key ${idx + 1})`}
+                  title={`${PRESETS[key].label}: ${PRESETS[key].description} (key ${idx + 1})`}
                   onClick={() => applyPreset(key)}
                 >
-                  {PRESETS[key].label}
+                  {shortLabel}
                 </button>
               ))}
               <button

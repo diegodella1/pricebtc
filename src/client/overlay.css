@@ -246,11 +246,13 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
+  justify-content: flex-start;
+  gap: 5px;
 }
 
 .ov-row {
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto 64px;
   align-items: center;
