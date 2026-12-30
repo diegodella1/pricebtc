@@ -15,7 +15,8 @@ export interface TerminalMarketQuote {
     | "consumer"
     | "major"
     | "cross"
-    | "latam";
+    | "latam"
+    | "credit";
   sector?: string;
   price: number;
   changePercent: number | null;
@@ -241,6 +242,94 @@ export interface TerminalSymbolChart {
   updatedAt: string;
 }
 
+export interface DigitalCreditInstrument {
+  symbol: string;
+  name: string;
+  issuer: string;
+  kind: "preferred" | "convertible" | "equity";
+  parValueUsd: number | null;
+  statedCouponPercent: number | null;
+  dividendFreq: string | null;
+  price: number;
+  changePercent: number | null;
+  effectiveYieldPercent: number | null;
+  parSpreadPercent: number | null;
+}
+
+export interface SecFilingItem {
+  id: string;
+  ticker: string;
+  company: string;
+  group: "btc-treasury" | "big-tech";
+  form: string;
+  filingDate: string;
+  reportDate: string | null;
+  description: string;
+  url: string;
+}
+
+export interface TerminalSecFilingsData {
+  filings: SecFilingItem[];
+  source: "sec-edgar";
+  updatedAt: string;
+}
+
+export interface UsMacroIndicator {
+  id: string;
+  label: string;
+  shortLabel: string;
+  value: number;
+  previousValue: number | null;
+  delta: number | null;
+  unit: "%" | "bps" | "$T";
+  observationDate: string;
+  note?: string;
+}
+
+export interface FomcEventItem {
+  date: string;
+  label: string;
+  type: "FOMC" | "CPI" | "NFP";
+}
+
+export interface TerminalUsMacroData {
+  indicators: UsMacroIndicator[];
+  nextFomc: FomcEventItem[];
+  source: "fred";
+  updatedAt: string;
+}
+
+export interface VenueSpotQuote {
+  venue: string;
+  pair: string;
+  price: number;
+  bid: number | null;
+  ask: number | null;
+  deltaVsIndexUsd: number | null;
+  deltaVsIndexBps: number | null;
+}
+
+export interface BtcOptionsSummary {
+  totalOiBtc: number;
+  totalOiUsd: number | null;
+  callsOiBtc: number;
+  putsOiBtc: number;
+  putCallRatio: number;
+  avgMarkIvPercent: number | null;
+  volume24hBtc: number;
+  topExpiry: string | null;
+  maxPainUsd: number | null;
+  source: "deribit";
+}
+
+export interface TerminalOptionsVenuesData {
+  venues: VenueSpotQuote[];
+  maxSpreadUsd: number | null;
+  maxSpreadBps: number | null;
+  options: BtcOptionsSummary | null;
+  updatedAt: string;
+}
+
 export interface TerminalSnapshot {
   updatedAt: string;
   btcMarketCapUsd: number | null;
@@ -257,6 +346,10 @@ export interface TerminalSnapshot {
   treasuries: TerminalTreasuriesData | null;
   calendars: TerminalCalendarsData;
   news: TerminalNewsItem[];
+  digitalCredit?: DigitalCreditInstrument[];
+  secFilings?: TerminalSecFilingsData;
+  usMacro?: TerminalUsMacroData;
+  optionsVenues?: TerminalOptionsVenuesData;
 }
 
 export interface OrderBookLevel {

@@ -66,6 +66,34 @@ const terminalFixture = {
       updatedAt: timestamp(),
     },
     news: [{ title: "Benzinga: Bitcoin & Tech Stocks Rally Into Year-End", url: "https://www.benzinga.com", source: "Benzinga", publishedAt: timestamp() }],
+    digitalCredit: [
+      { symbol: "STRF", name: "Strategy 10% Perpetual Strife", issuer: "Strategy", kind: "preferred", parValueUsd: 100, statedCouponPercent: 10, dividendFreq: "Quarterly", price: 96.5, changePercent: 0.8, effectiveYieldPercent: 10.36, parSpreadPercent: -3.5 },
+      { symbol: "STRK", name: "Strategy 8% Perpetual Strike", issuer: "Strategy", kind: "convertible", parValueUsd: 100, statedCouponPercent: 8, dividendFreq: "Quarterly", price: 92.0, changePercent: 1.2, effectiveYieldPercent: 8.7, parSpreadPercent: -8.0 },
+    ],
+    secFilings: {
+      filings: [{ id: "MSTR-1", ticker: "MSTR", company: "Strategy Inc.", group: "btc-treasury", form: "8-K", filingDate: "2026-12-29", reportDate: "2026-12-29", description: "Current Report (Bitcoin Treasury Update)", url: "https://www.sec.gov/Archives/edgar/data/1050446/sample.htm" }],
+      source: "sec-edgar",
+      updatedAt: timestamp(),
+    },
+    usMacro: {
+      indicators: [
+        { id: "FEDFUNDS", label: "Fed Funds Effective Rate", shortLabel: "FED FUNDS", value: 4.33, previousValue: 4.58, delta: -0.25, unit: "%", observationDate: "2026-12-01", note: "FOMC Policy" },
+        { id: "T10Y2Y", label: "10Y-2Y Yield Curve", shortLabel: "10Y-2Y", value: 32, previousValue: 28, delta: 4, unit: "bps", observationDate: "2026-12-29", note: "NORMAL" },
+      ],
+      nextFomc: [{ date: "2027-01-27", label: "FOMC Rate Decision", type: "FOMC" }],
+      source: "fred",
+      updatedAt: timestamp(),
+    },
+    optionsVenues: {
+      venues: [
+        { venue: "Coinbase", pair: "BTC-USD", price: 90015, bid: 90010, ask: 90020, deltaVsIndexUsd: 15, deltaVsIndexBps: 1.7 },
+        { venue: "Kraken", pair: "XBT/USD", price: 89995, bid: 89990, ask: 90000, deltaVsIndexUsd: -5, deltaVsIndexBps: -0.6 },
+      ],
+      maxSpreadUsd: 20,
+      maxSpreadBps: 2.2,
+      options: { totalOiBtc: 215000, totalOiUsd: 19_350_000_000, callsOiBtc: 140000, putsOiBtc: 75000, putCallRatio: 0.54, avgMarkIvPercent: 56.2, volume24hBtc: 18500, topExpiry: "26MAR27", maxPainUsd: 92000, source: "deribit" },
+      updatedAt: timestamp(),
+    },
   }),
   getSymbolChart: async (symbol, range) => ({
     symbol,

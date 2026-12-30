@@ -31,15 +31,30 @@ import {
   type TerminalChartRange,
   type TerminalMarketQuote,
 } from "../../shared/terminal-contracts.js";
+import { getWorldMarketClocks } from "../lib/world-clocks.js";
 import "../terminal.css";
 
-type PresetId = "full" | "equities" | "trader" | "macro" | "tv" | "core";
+type PresetId = "full" | "btc-std" | "equities" | "trader" | "macro" | "tv" | "intel" | "focus";
+
+interface SavedCustomDesk {
+  id: string;
+  name: string;
+  panels: PanelLayoutItem[];
+  unit: QuoteUnit;
+  skin: TerminalSkin;
+}
+
+const CUSTOM_DESKS_KEY = "pricebtc:terminal:custom-desks:v1";
 
 const PANEL_META: Record<PanelId, { title: string; tag: string; mnemonic: string; defaultCols: number; defaultRows: PanelRows }> = {
   "btc-chart": { title: "BTC Live Market", tag: "LIVE SSE", mnemonic: "BTCX", defaultCols: 6, defaultRows: 2 },
   "symbol-chart": { title: "Interactive Symbol Chart", tag: "TICKER CHART", mnemonic: "CHART", defaultCols: 6, defaultRows: 2 },
   heatmap: { title: "Market Heatmap", tag: "SECTORS", mnemonic: "MAP", defaultCols: 6, defaultRows: 1 },
   "order-flow": { title: "Order Book & Whale Tape", tag: "FLOW", mnemonic: "FLOW", defaultCols: 3, defaultRows: 1 },
+  "digital-credit": { title: "Digital Credit & BTC Prefs", tag: "DC · YIELD", mnemonic: "DC", defaultCols: 4, defaultRows: 1 },
+  "sec-filings": { title: "SEC EDGAR Live Filings", tag: "CF · 8-K/10-K", mnemonic: "CF", defaultCols: 4, defaultRows: 1 },
+  "us-macro": { title: "US Macro (FRED) & FOMC", tag: "ECST / FED", mnemonic: "ECST", defaultCols: 4, defaultRows: 1 },
+  "options-venues": { title: "BTC Options & Cross-Venue", tag: "OMON / XBBO", mnemonic: "OMON", defaultCols: 4, defaultRows: 1 },
   stocks: { title: "Stocks & Watchlist", tag: "WATCHLIST", mnemonic: "EQ", defaultCols: 3, defaultRows: 1 },
   forex: { title: "Forex Pairs", tag: "FX", mnemonic: "FX", defaultCols: 3, defaultRows: 1 },
   calendars: { title: "Earnings & IPOs", tag: "CALENDAR", mnemonic: "CAL", defaultCols: 3, defaultRows: 1 },
@@ -71,9 +86,20 @@ const WATCHLIST_KEY = "pricebtc:terminal:watchlist:v1";
 const DEFAULT_WATCHLIST = ["NVDA", "AAPL", "MSTR", "COIN", "TSLA", "MSFT"];
 const QUICK_CHART_SYMBOLS = ["NVDA", "AAPL", "MSTR", "SPY", "GC=F", "EURUSD=X", "BTC-USD"] as const;
 
-const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = {
+interface PresetSpec {
+  label: string;
+  code: string;
+  description: string;
+  recommendedUnit?: QuoteUnit;
+  recommendedSkin?: TerminalSkin;
+  panels: PanelLayoutItem[];
+}
+
+const PRESETS: Record<PresetId, PresetSpec> = {
   full: {
     label: "Full Bento",
+    code: "360°",
+    description: "Complete zero-scroll multi-asset cockpit: BTC, Charts, Heatmap, Polymarket, FX, Commodities & News",
     panels: [
       { id: "btc-chart", cols: 6, rows: 1 },
       { id: "symbol-chart", cols: 3, rows: 1 },
@@ -92,45 +118,67 @@ const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = 
       { id: "onchain", cols: 3, rows: 1 },
     ],
   },
+  "btc-std": {
+    label: "BTC Standard",
+    code: "BTC",
+    description: "Bitcoin capital markets desk: Digital Credit (STRK/STRF/STRD/STRC), Treasuries, SEC 8-K, Options & On-Chain",
+    recommendedUnit: "sats",
+    panels: [
+      { id: "btc-chart", cols: 6, rows: 2 },
+      { id: "digital-credit", cols: 6, rows: 1 },
+      { id: "treasuries", cols: 3, rows: 1 },
+      { id: "options-venues", cols: 3, rows: 1 },
+      { id: "sec-filings", cols: 4, rows: 1 },
+      { id: "onchain", cols: 4, rows: 1 },
+      { id: "derivatives", cols: 4, rows: 1 },
+    ],
+  },
   equities: {
-    label: "Equities",
+    label: "Wall St",
+    code: "EQ",
+    description: "Equities research desk: Multi-Symbol Chart, Sector Heatmap, Watchlist, SEC EDGAR Filings & Nasdaq Calendars",
     panels: [
       { id: "symbol-chart", cols: 6, rows: 2 },
       { id: "heatmap", cols: 6, rows: 1 },
       { id: "stocks", cols: 3, rows: 1 },
-      { id: "calendars", cols: 3, rows: 1 },
+      { id: "sec-filings", cols: 3, rows: 1 },
+      { id: "calendars", cols: 4, rows: 1 },
       { id: "forex", cols: 4, rows: 1 },
-      { id: "commodities", cols: 4, rows: 1 },
       { id: "news-wire", cols: 4, rows: 1 },
     ],
   },
   trader: {
     label: "Trader Desk",
+    code: "PRO",
+    description: "Execution & derivatives flow: L2 Order Book, Whale Tape, Perps Funding, Deribit Options & Cross-Venue Spread",
     panels: [
       { id: "btc-chart", cols: 6, rows: 2 },
       { id: "order-flow", cols: 3, rows: 2 },
+      { id: "options-venues", cols: 3, rows: 1 },
       { id: "derivatives", cols: 3, rows: 1 },
-      { id: "onchain", cols: 3, rows: 1 },
+      { id: "digital-credit", cols: 4, rows: 1 },
+      { id: "onchain", cols: 4, rows: 1 },
       { id: "predictions", cols: 4, rows: 1 },
-      { id: "treasuries", cols: 4, rows: 1 },
-      { id: "security", cols: 4, rows: 1 },
     ],
   },
   macro: {
-    label: "Macro & Risk",
+    label: "Macro & Fed",
+    code: "FRED",
+    description: "Central banks & global macro: FRED CPI/M2/Fed Funds/10Y-2Y, FX Cross-Rates, Commodities, Chokepoints & 190+ GDP",
     panels: [
-      { id: "btc-chart", cols: 6, rows: 2 },
-      { id: "forex", cols: 3, rows: 1 },
-      { id: "commodities", cols: 3, rows: 1 },
-      { id: "predictions", cols: 3, rows: 1 },
-      { id: "indices", cols: 3, rows: 1 },
-      { id: "geopolitics", cols: 4, rows: 1 },
-      { id: "macro-gdp", cols: 4, rows: 1 },
-      { id: "security", cols: 4, rows: 1 },
+      { id: "us-macro", cols: 6, rows: 1 },
+      { id: "forex", cols: 6, rows: 1 },
+      { id: "commodities", cols: 4, rows: 1 },
+      { id: "indices", cols: 4, rows: 1 },
+      { id: "predictions", cols: 4, rows: 1 },
+      { id: "geopolitics", cols: 6, rows: 1 },
+      { id: "macro-gdp", cols: 6, rows: 1 },
     ],
   },
   tv: {
     label: "Desk + TV",
+    code: "LIVE",
+    description: "Broadcast newsroom desk: Live Financial TV, BTC Chart, Symbol Chart, Heatmap, Newswires & Polymarket",
     panels: [
       { id: "btc-chart", cols: 6, rows: 1 },
       { id: "live-tv", cols: 6, rows: 1 },
@@ -141,18 +189,33 @@ const PRESETS: Record<PresetId, { label: string; panels: PanelLayoutItem[] }> = 
       { id: "predictions", cols: 6, rows: 1 },
     ],
   },
-  core: {
-    label: "Bitcoin Core",
+  intel: {
+    label: "Intel & Risk",
+    code: "RISK",
+    description: "OSINT & market catalysts: Polymarket Odds, CISA KEV Cyber/Hacks, Maritime Chokepoints, SEC Filings & FRED",
     panels: [
-      { id: "btc-chart", cols: 8, rows: 2 },
-      { id: "onchain", cols: 4, rows: 1 },
-      { id: "derivatives", cols: 4, rows: 1 },
-      { id: "treasuries", cols: 4, rows: 1 },
-      { id: "security", cols: 4, rows: 1 },
-      { id: "converter", cols: 4, rows: 1 },
+      { id: "predictions", cols: 6, rows: 1 },
+      { id: "security", cols: 6, rows: 1 },
+      { id: "geopolitics", cols: 6, rows: 1 },
+      { id: "sec-filings", cols: 6, rows: 1 },
+      { id: "us-macro", cols: 6, rows: 1 },
+      { id: "news-wire", cols: 6, rows: 1 },
+    ],
+  },
+  focus: {
+    label: "Minimal",
+    code: "ZEN",
+    description: "Clean 4-panel starter layout for laptops or first-time visitors: BTC, Interactive Chart, Heatmap & News",
+    panels: [
+      { id: "btc-chart", cols: 6, rows: 1 },
+      { id: "symbol-chart", cols: 6, rows: 1 },
+      { id: "heatmap", cols: 6, rows: 1 },
+      { id: "news-wire", cols: 6, rows: 1 },
     ],
   },
 };
+
+const QUICK_BAR_PRESETS: PresetId[] = ["full", "btc-std", "equities", "trader", "macro", "tv"];
 
 const TV_CHANNELS = TERMINAL_TV_CHANNELS;
 
@@ -222,7 +285,8 @@ function parseInitialLayout(): { preset: PresetId | "custom"; autoFit: boolean; 
     const params = new URLSearchParams(window.location.search);
     const urlUnit = params.get("unit");
     const urlSkin = params.get("skin");
-    const presetParam = params.get("preset") as PresetId | null;
+    const rawPreset = params.get("preset");
+    const presetParam = (rawPreset === "core" ? "btc-std" : rawPreset) as PresetId | null;
     if (presetParam && presetParam in PRESETS) {
       return { preset: presetParam, autoFit: true, quoteUnit: parseQuoteUnit(urlUnit), skin: parseSkin(urlSkin), panels: PRESETS[presetParam].panels };
     }
@@ -316,6 +380,29 @@ export function TerminalPage() {
   const [skin, setSkin] = useState<TerminalSkin>(initial.skin);
   const [panels, setPanels] = useState<PanelLayoutItem[]>(initial.panels);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [desksOpen, setDesksOpen] = useState(false);
+  const [newDeskName, setNewDeskName] = useState("");
+  const [customDesks, setCustomDesks] = useState<SavedCustomDesk[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem(CUSTOM_DESKS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter((d): d is SavedCustomDesk => Boolean(d && typeof d === "object" && "id" in d && "name" in d && "panels" in d && Array.isArray((d as SavedCustomDesk).panels)))
+            .slice(0, 4);
+        }
+      }
+    } catch {
+      /* Custom desks optional */
+    }
+    return [];
+  });
+  const [worldClocks, setWorldClocks] = useState(() => getWorldMarketClocks());
+  const [dcFilter, setDcFilter] = useState<"all" | "preferred" | "equity">("all");
+  const [secFilingFilter, setSecFilingFilter] = useState<"all" | "btc-treasury" | "8-K" | "big-tech">("all");
+  const [macroTab, setMacroTab] = useState<"fred" | "fomc">("fred");
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -508,10 +595,55 @@ export function TerminalPage() {
     };
   }, [price, currency]);
 
-  const applyPreset = useCallback((id: PresetId) => {
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_DESKS_KEY, JSON.stringify(customDesks));
+    } catch {
+      /* Storage optional */
+    }
+  }, [customDesks]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setWorldClocks(getWorldMarketClocks()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const applyPreset = useCallback((id: PresetId, adoptUnit = false) => {
+    const spec = PRESETS[id];
     setPreset(id);
-    setPanels(PRESETS[id].panels);
+    setPanels(spec.panels);
+    if (adoptUnit && spec.recommendedUnit) setQuoteUnit(spec.recommendedUnit);
+    if (adoptUnit && spec.recommendedSkin) setSkin(spec.recommendedSkin);
     setMaximized(null);
+    setDesksOpen(false);
+  }, []);
+
+  const saveCurrentDesk = useCallback(() => {
+    const name = newDeskName.trim() || `My Desk ${customDesks.length + 1}`;
+    const entry: SavedCustomDesk = {
+      id: `desk-${Date.now()}`,
+      name: name.slice(0, 28),
+      panels,
+      unit: quoteUnit,
+      skin,
+    };
+    setCustomDesks((prev) => [entry, ...prev].slice(0, 4));
+    setNewDeskName("");
+  }, [customDesks.length, newDeskName, panels, quoteUnit, skin]);
+
+  const loadCustomDesk = useCallback((desk: SavedCustomDesk) => {
+    const valid = desk.panels.filter((p) => p.id in PANEL_META);
+    if (valid.length === 0) return;
+    setPreset("custom");
+    setPanels(valid);
+    setQuoteUnit(desk.unit);
+    setSkin(desk.skin);
+    setMaximized(null);
+    setDesksOpen(false);
+  }, []);
+
+  const deleteCustomDesk = useCallback((id: string) => {
+    setCustomDesks((prev) => prev.filter((d) => d.id !== id));
   }, []);
 
   useEffect(() => {
@@ -525,6 +657,7 @@ export function TerminalPage() {
       }
       if (event.key === "Escape") {
         if (cmdOpen) { setCmdOpen(false); return; }
+        if (desksOpen) { setDesksOpen(false); return; }
         if (helpOpen) { setHelpOpen(false); return; }
         if (inspectedQuote) { setInspectedQuote(null); return; }
         if (maximized) { setMaximized(null); return; }
@@ -547,7 +680,7 @@ export function TerminalPage() {
         setHelpOpen((v) => !v);
         return;
       }
-      const presetOrder: PresetId[] = ["full", "equities", "trader", "macro", "tv", "core"];
+      const presetOrder: PresetId[] = ["full", "btc-std", "equities", "trader", "macro", "tv", "intel", "focus"];
       const digit = Number(event.key);
       if (digit >= 1 && digit <= presetOrder.length) {
         applyPreset(presetOrder[digit - 1]!);
@@ -564,7 +697,7 @@ export function TerminalPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [applyPreset, cmdOpen, drawerOpen, helpOpen, inspectedQuote, maximized, refreshTerminal, zenMode]);
+  }, [applyPreset, cmdOpen, desksOpen, drawerOpen, helpOpen, inspectedQuote, maximized, refreshTerminal, zenMode]);
 
   const jumpToPanel = useCallback((id: PanelId) => {
     setPanels((prev) => {
@@ -702,6 +835,10 @@ export function TerminalPage() {
       "symbol-chart": "symbol-chart",
       heatmap: "heatmap",
       "order-flow": "order-flow",
+      "digital-credit": "digital-credit",
+      "sec-filings": "sec-filings",
+      "us-macro": "us-macro",
+      "options-venues": "options-venues",
       stocks: "stocks",
       forex: "forex-matrix",
       calendars: "calendars",
@@ -738,6 +875,12 @@ export function TerminalPage() {
       qs.set("filter", newsSourceFilter);
     } else if (id === "forex") {
       qs.set("filter", forexFilter === "major" || forexFilter === "latam" ? forexFilter : "5x5");
+    } else if (id === "digital-credit" && dcFilter !== "all") {
+      qs.set("filter", dcFilter);
+    } else if (id === "sec-filings" && secFilingFilter !== "all") {
+      qs.set("filter", secFilingFilter);
+    } else if (id === "us-macro") {
+      qs.set("filter", macroTab);
     }
     return `/studio?${qs.toString()}`;
   };
@@ -851,6 +994,7 @@ export function TerminalPage() {
         hint: "Jump / Open panel",
         run: () => jumpToPanel(id),
       })),
+      { code: "DESKS", label: "Open Predefined Workspace Desks & Templates", hint: "Layouts", run: () => setDesksOpen(true) },
       { code: "SATS", label: "Price everything in Satoshis", hint: "Unit", run: () => setQuoteUnit("sats") },
       { code: "BTC", label: "Price everything in Bitcoin (BTC)", hint: "Unit", run: () => setQuoteUnit("btc") },
       { code: "USD", label: "Price everything in US Dollars", hint: "Unit", run: () => setQuoteUnit("usd") },
@@ -860,12 +1004,14 @@ export function TerminalPage() {
         hint: "Theme",
         run: () => setSkin(s.id),
       })),
-      { code: "FULL", label: "Preset: Full Bento (15 panels)", hint: "Layout", run: () => applyPreset("full") },
-      { code: "EQUITIES", label: "Preset: Equities, Heatmap & Calendars", hint: "Layout", run: () => applyPreset("equities") },
-      { code: "TRADER", label: "Preset: Trader Desk", hint: "Layout", run: () => applyPreset("trader") },
-      { code: "MACRO", label: "Preset: Macro & Risk", hint: "Layout", run: () => applyPreset("macro") },
-      { code: "DESKTV", label: "Preset: Desk + Live Financial TV", hint: "Layout", run: () => applyPreset("tv") },
-      { code: "CORE", label: "Preset: Bitcoin Core", hint: "Layout", run: () => applyPreset("core") },
+      { code: "FULL", label: "Desk: Full Bento (15 panels)", hint: "Layout", run: () => applyPreset("full") },
+      { code: "BTCSTD", label: "Desk: BTC Standard (Digital Credit, SEC, Options)", hint: "Layout", run: () => applyPreset("btc-std", true) },
+      { code: "EQUITIES", label: "Desk: Wall St & Equities (Heatmap, SEC, Calendars)", hint: "Layout", run: () => applyPreset("equities") },
+      { code: "TRADER", label: "Desk: Pro Crypto Trader (Flow, Perps, Options)", hint: "Layout", run: () => applyPreset("trader") },
+      { code: "MACRO", label: "Desk: Macro & Central Banks (FRED, FX, GDP)", hint: "Layout", run: () => applyPreset("macro") },
+      { code: "DESKTV", label: "Desk: Broadcast + Live Financial TV", hint: "Layout", run: () => applyPreset("tv") },
+      { code: "INTEL", label: "Desk: Intel & Risk (Polymarket, Cyber, Geo, SEC)", hint: "Layout", run: () => applyPreset("intel") },
+      { code: "FOCUS", label: "Desk: Minimal 4-Panel Focus", hint: "Layout", run: () => applyPreset("focus") },
       { code: "ZEN", label: "Toggle Zen Fullscreen Mode (F)", hint: "View", run: () => setZenMode((v) => !v) },
       { code: "HELP", label: "Keyboard Shortcuts Cheat-Sheet (?)", hint: "Help", run: () => setHelpOpen(true) },
       { code: "BENTO", label: "Toggle Bento Auto-Fit ON/OFF", hint: "Layout", run: () => setAutoFit((v) => !v) },
@@ -2498,6 +2644,310 @@ export function TerminalPage() {
         );
       }
 
+      case "digital-credit": {
+        const all = terminal?.digitalCredit ?? [];
+        const filtered =
+          dcFilter === "preferred"
+            ? all.filter((i) => i.kind !== "equity")
+            : dcFilter === "equity"
+              ? all.filter((i) => i.kind === "equity")
+              : all;
+        const cap = expandedPanels["digital-credit"] ? filtered.length : 6;
+        const visible = filtered.slice(0, cap);
+        const hiddenCount = Math.max(0, filtered.length - visible.length);
+        return (
+          <>
+            <div className="t-chip-bar" role="group" aria-label="Filter digital credit instruments">
+              {([
+                ["all", `All (${all.length})`],
+                ["preferred", "BTC Prefs"],
+                ["equity", "Treasuries"],
+              ] as const).map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={dcFilter === key} onClick={() => setDcFilter(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {visible.length > 0 ? (
+              <div className="t-table-wrap">
+                <table className="t-table">
+                  <thead>
+                    <tr>
+                      <th>Ticker</th>
+                      <th>Price</th>
+                      <th>24h</th>
+                      <th>Yield / Par</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((item) => {
+                      const matchingQuote = (terminal?.markets ?? []).find((m) => m.displaySymbol.toUpperCase() === item.symbol);
+                      return (
+                        <tr
+                          key={item.symbol}
+                          className="is-clickable"
+                          title={`Click to chart ${item.symbol} · ${item.name} (${item.dividendFreq ?? item.kind})`}
+                          onClick={() => {
+                            if (matchingQuote) handleQuoteClick(matchingQuote);
+                            else {
+                              selectSymbol(item.symbol);
+                              jumpToPanel("symbol-chart");
+                            }
+                          }}
+                          onDoubleClick={() => matchingQuote && setInspectedQuote(matchingQuote)}
+                        >
+                          <td>
+                            <strong>{item.symbol}</strong>
+                            <span className="t-sub">{item.kind === "equity" ? item.issuer : `${item.statedCouponPercent}% ${item.dividendFreq ?? "Pref"}`}</span>
+                          </td>
+                          <td>
+                            {matchingQuote
+                              ? formatMarketNumber(matchingQuote)
+                              : `$${item.price.toFixed(2)}`}
+                          </td>
+                          <td className={item.changePercent == null ? "" : item.changePercent >= 0 ? "is-positive" : "is-negative"}>
+                            {item.changePercent == null ? "—" : formatPercent(item.changePercent)}
+                          </td>
+                          <td>
+                            {item.effectiveYieldPercent != null ? (
+                              <>
+                                <strong className="is-positive">{item.effectiveYieldPercent.toFixed(2)}%</strong>
+                                {item.parSpreadPercent != null && (
+                                  <span className="t-sub">
+                                    {item.parSpreadPercent >= 0 ? "+" : ""}{item.parSpreadPercent.toFixed(1)}% par
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="t-sub">Equity</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="t-muted-note">{terminalLoading ? "Loading BTC Digital Credit quotes…" : "Digital Credit quotes syncing…"}</p>
+            )}
+            {hiddenCount > 0 && (
+              <button type="button" className="t-more-btn" onClick={() => toggleShowAll("digital-credit")}>
+                Show all {filtered.length} instruments (+{hiddenCount})
+              </button>
+            )}
+          </>
+        );
+      }
+
+      case "sec-filings": {
+        const all = terminal?.secFilings?.filings ?? [];
+        const filtered =
+          secFilingFilter === "btc-treasury"
+            ? all.filter((f) => f.group === "btc-treasury")
+            : secFilingFilter === "big-tech"
+              ? all.filter((f) => f.group === "big-tech")
+              : secFilingFilter === "8-K"
+                ? all.filter((f) => f.form.startsWith("8-K"))
+                : all;
+        const cap = expandedPanels["sec-filings"] ? filtered.length : 6;
+        const visible = filtered.slice(0, cap);
+        const hiddenCount = Math.max(0, filtered.length - visible.length);
+        return (
+          <>
+            <div className="t-chip-bar" role="group" aria-label="Filter SEC EDGAR filings">
+              {([
+                ["all", "All"],
+                ["btc-treasury", "BTC Cos"],
+                ["8-K", "8-K"],
+                ["big-tech", "Big Tech"],
+              ] as const).map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={secFilingFilter === key} onClick={() => setSecFilingFilter(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {visible.length > 0 ? (
+              <ul className="t-news-list">
+                {visible.map((f) => (
+                  <li key={f.id}>
+                    <a href={f.url} target="_blank" rel="noopener noreferrer">
+                      <span className="t-filing-head">
+                        <strong className="t-filing-ticker">{f.ticker}</strong>
+                        <span className={`t-pill ${f.form.startsWith("8-K") ? "is-warn" : "is-info"}`}>{f.form}</span>
+                        <span className="t-filing-date">{f.filingDate}</span>
+                      </span>
+                      <span className="t-news-title">{f.company} — {f.description}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="t-muted-note">{terminalLoading ? "Loading official SEC EDGAR filings…" : "SEC EDGAR filings temporarily unavailable"}</p>
+            )}
+            {hiddenCount > 0 && (
+              <button type="button" className="t-more-btn" onClick={() => toggleShowAll("sec-filings")}>
+                Show all {filtered.length} filings (+{hiddenCount})
+              </button>
+            )}
+          </>
+        );
+      }
+
+      case "us-macro": {
+        const indicators = terminal?.usMacro?.indicators ?? [];
+        const fomcList = terminal?.usMacro?.nextFomc ?? [];
+        const fedPolymarkets = (terminal?.predictions?.markets ?? []).filter(
+          (m) => m.category === "macro" && /\b(fed|fomc|rate|cut|hike|powell|cpi|recession)\b/i.test(m.question),
+        );
+        return (
+          <>
+            <div className="t-chip-bar" role="group" aria-label="US Macro view">
+              <button type="button" aria-pressed={macroTab === "fred"} onClick={() => setMacroTab("fred")}>
+                FRED Series
+              </button>
+              <button type="button" aria-pressed={macroTab === "fomc"} onClick={() => setMacroTab("fomc")}>
+                FOMC &amp; Fed Odds
+              </button>
+            </div>
+            {macroTab === "fred" ? (
+              indicators.length > 0 ? (
+                <div className="t-stat-grid t-stat-grid--3">
+                  {indicators.map((ind) => {
+                    const fmtVal =
+                      ind.unit === "$T"
+                        ? `$${ind.value.toFixed(2)}T`
+                        : ind.unit === "bps"
+                          ? `${ind.value >= 0 ? "+" : ""}${ind.value} bps`
+                          : `${ind.value.toFixed(2)}%`;
+                    const tone =
+                      ind.id === "T10Y2Y"
+                        ? (ind.value < 0 ? "is-negative" : "is-positive")
+                        : ind.delta != null && ind.id === "M2SL"
+                          ? (ind.delta >= 0 ? "is-positive" : "is-negative")
+                          : "";
+                    return (
+                      <div key={ind.id} className="t-stat" title={`${ind.label} (${ind.observationDate})`}>
+                        <span>{ind.shortLabel}</span>
+                        <strong className={tone}>{fmtVal}</strong>
+                        <small>{ind.note ?? ind.observationDate.slice(0, 7)}</small>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="t-muted-note">{terminalLoading ? "Loading FRED US macro series…" : "FRED macro series syncing…"}</p>
+              )
+            ) : (
+              <div className="t-fomc-wrap">
+                {fomcList.length > 0 && (
+                  <div className="t-fomc-dates">
+                    {fomcList.slice(0, 3).map((ev) => (
+                      <div key={ev.date} className="t-fomc-row">
+                        <span className="t-pill is-warn">{ev.type}</span>
+                        <strong>{ev.date}</strong>
+                        <span>{ev.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {fedPolymarkets.length > 0 ? (
+                  <div className="t-pm-list">
+                    {fedPolymarkets.slice(0, 3).map((m) => (
+                      <a key={m.id} href={m.url} target="_blank" rel="noopener noreferrer" className="t-pm-card">
+                        <div className="t-pm-card__top">
+                          <strong>{m.question}</strong>
+                          <span className="is-positive">YES {m.yesPercent}%</span>
+                        </div>
+                        <div className="t-pm-bar">
+                          <i className="is-positive" style={{ width: `${Math.max(2, Math.min(100, m.yesPercent))}%` }} />
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="t-muted-note">Live Fed rate probabilities sync from Polymarket macro markets.</p>
+                )}
+              </div>
+            )}
+          </>
+        );
+      }
+
+      case "options-venues": {
+        const ov = terminal?.optionsVenues;
+        const opt = ov?.options;
+        const venues = ov?.venues ?? [];
+        return (
+          <>
+            {opt ? (
+              <div className="t-stat-grid t-stat-grid--4">
+                <div className="t-stat">
+                  <span>Options OI</span>
+                  <strong>{formatCompactMoney(opt.totalOiUsd)}</strong>
+                  <small>{opt.totalOiBtc.toLocaleString("en-US")} BTC</small>
+                </div>
+                <div className="t-stat">
+                  <span>Put / Call</span>
+                  <strong className={opt.putCallRatio > 0.7 ? "is-negative" : "is-positive"}>{opt.putCallRatio.toFixed(2)}</strong>
+                  <small>C:{opt.callsOiBtc.toLocaleString("en-US")} P:{opt.putsOiBtc.toLocaleString("en-US")}</small>
+                </div>
+                <div className="t-stat">
+                  <span>Mark IV</span>
+                  <strong>{opt.avgMarkIvPercent != null ? `${opt.avgMarkIvPercent}%` : "—"}</strong>
+                  <small>Deribit 24h: {opt.volume24hBtc.toLocaleString("en-US")}₿</small>
+                </div>
+                <div className="t-stat">
+                  <span>Max Pain</span>
+                  <strong>{opt.maxPainUsd != null ? `$${opt.maxPainUsd.toLocaleString("en-US")}` : "—"}</strong>
+                  <small>{opt.topExpiry ?? "Top expiry"}</small>
+                </div>
+              </div>
+            ) : (
+              <p className="t-muted-note">{terminalLoading ? "Loading Deribit BTC options…" : "Deribit options syncing…"}</p>
+            )}
+            {venues.length > 0 && (
+              <>
+                <div className="t-premium-bar">
+                  <span>XBBO Cross-Venue Spread</span>
+                  <strong>
+                    {ov?.maxSpreadUsd != null ? `$${ov.maxSpreadUsd.toFixed(2)}` : "—"}
+                    {ov?.maxSpreadBps != null ? ` (${ov.maxSpreadBps.toFixed(1)} bps)` : ""}
+                  </strong>
+                </div>
+                <div className="t-table-wrap">
+                  <table className="t-table">
+                    <thead>
+                      <tr>
+                        <th>Venue</th>
+                        <th>Spot</th>
+                        <th>vs Index</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {venues.map((v) => (
+                        <tr key={v.venue}>
+                          <td>
+                            <strong>{v.venue}</strong>
+                            <span className="t-sub">{v.pair}</span>
+                          </td>
+                          <td>${v.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          <td className={v.deltaVsIndexUsd == null ? "" : v.deltaVsIndexUsd >= 0 ? "is-positive" : "is-negative"}>
+                            {v.deltaVsIndexUsd == null
+                              ? "—"
+                              : `${v.deltaVsIndexUsd >= 0 ? "+" : "-"}$${Math.abs(v.deltaVsIndexUsd).toFixed(2)} (${v.deltaVsIndexBps != null ? `${v.deltaVsIndexBps >= 0 ? "+" : ""}${v.deltaVsIndexBps}bp` : ""})`}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </>
+        );
+      }
+
       case "converter":
         return (
           <>
@@ -2641,6 +3091,16 @@ export function TerminalPage() {
               <strong>{terminal.sentiment.value} {terminal.sentiment.label}</strong>
             </button>
           )}
+          <i className="ribbon-sep" aria-hidden="true" />
+          <div className="ribbon-clocks" aria-label="World market sessions">
+            {worldClocks.map((clk) => (
+              <span key={clk.id} className={`ribbon-clock is-${clk.session.toLowerCase().replace("/", "")}`} title={`${clk.label} — ${clk.session}`}>
+                <b>{clk.code}</b>
+                <span>{clk.time}</span>
+                <em>{clk.session}</em>
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -2655,17 +3115,26 @@ export function TerminalPage() {
               {live ? "● LIVE" : "SYNC"}
             </span>
             <div className="terminal-presets" role="group" aria-label="Workspace presets">
-              {(Object.keys(PRESETS) as PresetId[]).map((key, idx) => (
+              {QUICK_BAR_PRESETS.map((key, idx) => (
                 <button
                   key={key}
                   type="button"
                   aria-pressed={preset === key}
-                  title={`Switch to ${PRESETS[key].label} preset (key ${idx + 1})`}
+                  title={`${PRESETS[key].description} (key ${idx + 1})`}
                   onClick={() => applyPreset(key)}
                 >
                   {PRESETS[key].label}
                 </button>
               ))}
+              <button
+                type="button"
+                className="terminal-presets__gallery"
+                aria-expanded={desksOpen}
+                title="Browse all 8 predefined workspace Desks & your saved layouts"
+                onClick={() => setDesksOpen((v) => !v)}
+              >
+                Desks ({Object.keys(PRESETS).length}{customDesks.length > 0 ? `+${customDesks.length}` : ""}) ▾
+              </button>
             </div>
             <button
               type="button"
@@ -2960,7 +3429,7 @@ export function TerminalPage() {
         </details>
       </main>
 
-      {/* Bloomberg / Roxom TUI Keyboard-First Command Line (Ctrl+K or `) */}
+      {/* Keyboard-First Command Line (Ctrl+K or `) */}
       {cmdOpen && (
         <div className="t-modal-backdrop" role="dialog" aria-modal="true" aria-label="Terminal command palette" onClick={() => setCmdOpen(false)}>
           <div className="t-cmd-modal" onClick={(e) => e.stopPropagation()}>
@@ -3098,6 +3567,86 @@ export function TerminalPage() {
         </div>
       )}
 
+      {/* Predefined Desks & Custom Saved Layouts Gallery Modal */}
+      {desksOpen && (
+        <div className="t-modal-backdrop" role="dialog" aria-modal="true" aria-label="Workspace Desks & Predefined Layouts" onClick={() => setDesksOpen(false)}>
+          <div className="t-desks-modal" onClick={(e) => e.stopPropagation()}>
+            <header className="t-des-head">
+              <div>
+                <span className="t-panel__code">DESKS</span>
+                <strong>Predefined Workspace Layouts ({Object.keys(PRESETS).length})</strong>
+                <span>Pick a ready-made desk so you never start from scratch</span>
+              </div>
+              <button type="button" className="terminal-btn" onClick={() => setDesksOpen(false)}>Close ×</button>
+            </header>
+            <div className="t-desks-grid">
+              {(Object.keys(PRESETS) as PresetId[]).map((key, idx) => {
+                const spec = PRESETS[key];
+                const isActive = preset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`t-desk-card${isActive ? " is-active" : ""}`}
+                    onClick={() => applyPreset(key, true)}
+                  >
+                    <div className="t-desk-card__top">
+                      <span className="t-panel__code">{spec.code}</span>
+                      <strong>{spec.label}</strong>
+                      <kbd>{idx + 1}</kbd>
+                    </div>
+                    <p>{spec.description}</p>
+                    <div className="t-desk-card__tags">
+                      {spec.panels.slice(0, 6).map((p) => (
+                        <span key={p.id}>{PANEL_META[p.id].mnemonic}</span>
+                      ))}
+                      {spec.panels.length > 6 && <span>+{spec.panels.length - 6}</span>}
+                      {spec.recommendedUnit && <em className="is-unit">{spec.recommendedUnit.toUpperCase()}</em>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="t-desks-saved">
+              <div className="t-desks-saved__head">
+                <strong>My Saved Desks ({customDesks.length}/4)</strong>
+                <form
+                  className="t-desks-save-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveCurrentDesk();
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={newDeskName}
+                    maxLength={28}
+                    placeholder="Name current layout (e.g. Morning Desk)…"
+                    onChange={(e) => setNewDeskName(e.target.value)}
+                  />
+                  <button type="submit" className="terminal-btn terminal-btn--accent">+ Save current</button>
+                </form>
+              </div>
+              {customDesks.length > 0 ? (
+                <div className="t-desks-saved__list">
+                  {customDesks.map((d) => (
+                    <div key={d.id} className="t-saved-desk-chip">
+                      <button type="button" onClick={() => loadCustomDesk(d)}>
+                        <strong>{d.name}</strong>
+                        <span>{d.panels.length} panels · {d.unit.toUpperCase()} · {d.skin}</span>
+                      </button>
+                      <button type="button" className="t-saved-desk-del" aria-label={`Delete ${d.name}`} onClick={() => deleteCustomDesk(d.id)}>×</button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="t-muted-note">Customize any desk (drag, resize, toggle panels) and save up to 4 personal desks locally — zero account required.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Keyboard Shortcuts Cheat-Sheet Modal (?) */}
       {helpOpen && (
         <div className="t-modal-backdrop" role="dialog" aria-modal="true" aria-label="Terminal keyboard shortcuts" onClick={() => setHelpOpen(false)}>
@@ -3111,7 +3660,7 @@ export function TerminalPage() {
             </header>
             <div className="t-shortcuts-grid">
               <div><kbd>⌘K</kbd> / <kbd>`</kbd> / <kbd>/</kbd><span>Open Command Palette (mnemonics, DES, CHART, skins)</span></div>
-              <div><kbd>1</kbd> – <kbd>6</kbd><span>Switch presets (Full, Equities, Trader, Macro, Desk+TV, Core)</span></div>
+              <div><kbd>1</kbd> – <kbd>8</kbd><span>Switch predefined Desks (Full, BTC Std, Wall St, Trader, Macro, TV, Intel, Minimal)</span></div>
               <div><kbd>F</kbd><span>Toggle Zen Fullscreen Mode (hide site header)</span></div>
               <div><kbd>R</kbd><span>Refresh all live terminal market feeds</span></div>
               <div><kbd>?</kbd><span>Toggle this shortcuts reference</span></div>

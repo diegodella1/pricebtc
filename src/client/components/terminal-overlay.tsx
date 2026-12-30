@@ -372,6 +372,132 @@ export function TerminalOverlay({ config, mode, price }: TerminalOverlayProps) {
         );
       }
 
+      case "digital-credit": {
+        const all = terminal?.digitalCredit ?? [];
+        const filtered =
+          config.filter === "preferred"
+            ? all.filter((i) => i.kind !== "equity")
+            : config.filter === "equity"
+              ? all.filter((i) => i.kind === "equity")
+              : all;
+        const visible = filtered.slice(0, config.limit);
+        if (!visible.length) return <p className="ov-empty">{terminalLoading ? "Loading BTC Digital Credit…" : "Digital Credit syncing…"}</p>;
+        return (
+          <div className="ov-list">
+            {visible.map((item) => {
+              const matchingQuote = markets.find((m) => m.displaySymbol.toUpperCase() === item.symbol);
+              return (
+                <div key={item.symbol} className="ov-row">
+                  <span className="ov-sym">{item.symbol}</span>
+                  <span className="ov-name">
+                    {item.effectiveYieldPercent != null
+                      ? `${item.effectiveYieldPercent.toFixed(2)}% yld · ${item.statedCouponPercent}% ${item.dividendFreq ?? "Pref"}`
+                      : item.name}
+                  </span>
+                  <span className="ov-val">{matchingQuote ? fmtQuote(matchingQuote) : `$${item.price.toFixed(2)}`}</span>
+                  <span className={`ov-chg${item.changePercent == null ? "" : item.changePercent >= 0 ? " is-positive" : " is-negative"}`}>
+                    {item.changePercent == null ? "—" : formatPercent(item.changePercent)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      case "sec-filings": {
+        const all = terminal?.secFilings?.filings ?? [];
+        const filtered =
+          config.filter === "btc-treasury"
+            ? all.filter((f) => f.group === "btc-treasury")
+            : config.filter === "big-tech"
+              ? all.filter((f) => f.group === "big-tech")
+              : config.filter === "8-k"
+                ? all.filter((f) => f.form.startsWith("8-K"))
+                : all;
+        const visible = filtered.slice(0, Math.min(config.limit, 6));
+        if (!visible.length) return <p className="ov-empty">{terminalLoading ? "Loading SEC EDGAR filings…" : "No SEC filings available"}</p>;
+        return (
+          <div className="ov-list">
+            {visible.map((f) => (
+              <div key={f.id} className={`ov-news${f.form.startsWith("8-K") ? " is-high" : ""}`}>
+                <strong>{f.ticker} · {f.form} — {f.company}</strong>
+                <span>{f.description} · {f.filingDate}</span>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      case "us-macro": {
+        if (config.filter === "fomc") {
+          const fomc = terminal?.usMacro?.nextFomc ?? [];
+          if (!fomc.length) return <p className="ov-empty">FOMC schedule loading…</p>;
+          return (
+            <div className="ov-list">
+              {fomc.map((ev) => (
+                <div key={ev.date} className="ov-row">
+                  <span className="ov-sym">{ev.type}</span>
+                  <span className="ov-name">{ev.label}</span>
+                  <span className="ov-val">{ev.date}</span>
+                  <span className="ov-chg">FED</span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+        const indicators = terminal?.usMacro?.indicators ?? [];
+        if (!indicators.length) return <p className="ov-empty">{terminalLoading ? "Loading FRED US Macro…" : "FRED series syncing…"}</p>;
+        return (
+          <div className="ov-stats">
+            {indicators.slice(0, 6).map((ind) => (
+              <div key={ind.id} className="ov-stat">
+                <span>{ind.shortLabel}</span>
+                <strong className={ind.id === "T10Y2Y" ? (ind.value < 0 ? "is-negative" : "is-positive") : ""}>
+                  {ind.unit === "$T"
+                    ? `$${ind.value.toFixed(2)}T`
+                    : ind.unit === "bps"
+                      ? `${ind.value >= 0 ? "+" : ""}${ind.value}bp`
+                      : `${ind.value.toFixed(2)}%`}
+                </strong>
+                <small>{ind.note ?? ind.observationDate.slice(0, 7)}</small>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      case "options-venues": {
+        const ov = terminal?.optionsVenues;
+        const opt = ov?.options;
+        const venues = ov?.venues ?? [];
+        if (!opt && !venues.length) return <p className="ov-empty">{terminalLoading ? "Loading Deribit Options & XBBO…" : "Options & venue data syncing…"}</p>;
+        return (
+          <div className="ov-flow">
+            {opt && (
+              <div className="ov-bar-row">
+                <span>OI <b>{fmtMoney(opt.totalOiUsd)}</b></span>
+                <span>P/C <b className={opt.putCallRatio > 0.7 ? "is-negative" : "is-positive"}>{opt.putCallRatio.toFixed(2)}</b></span>
+                <span>IV <b>{opt.avgMarkIvPercent != null ? `${opt.avgMarkIvPercent}%` : "—"}</b></span>
+                {opt.maxPainUsd != null && <span>MP <b>${(opt.maxPainUsd / 1000).toFixed(0)}k</b></span>}
+              </div>
+            )}
+            <div className="ov-list">
+              {venues.slice(0, Math.min(config.limit, 5)).map((v) => (
+                <div key={v.venue} className="ov-row">
+                  <span className="ov-sym">{v.venue}</span>
+                  <span className="ov-name">{v.pair}</span>
+                  <span className="ov-val">${v.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className={`ov-chg${v.deltaVsIndexBps == null ? "" : v.deltaVsIndexBps >= 0 ? " is-positive" : " is-negative"}`}>
+                    {v.deltaVsIndexBps == null ? "—" : `${v.deltaVsIndexBps >= 0 ? "+" : ""}${v.deltaVsIndexBps}bp`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
       case "stocks": {
         const list = markets.filter(
           (m) =>
