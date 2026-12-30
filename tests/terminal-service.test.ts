@@ -1,15 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   assessTradeChokepoints,
+  buildDigitalCreditInstruments,
   classifyPredictionTopic,
   classifySecurityItem,
   estimateCirculatingBtc,
+  parseDeribitOptionsSummary,
+  parseFredCsvSeries,
   parseNasdaqEarnings,
   parseNasdaqIpos,
   parseRssHeadlines,
+  parseSecSubmissions,
   parseYoutubeLiveHtml,
   TerminalService,
+  upcomingFomcEvents,
 } from "../src/server/services/terminal-service.js";
+import { getWorldMarketClocks } from "../src/client/lib/world-clocks.js";
 import { TERMINAL_TV_CHANNELS } from "../src/shared/terminal-contracts.js";
 
 describe("TerminalService helpers", () => {
@@ -414,5 +420,95 @@ describe("TerminalService helpers", () => {
     expect(rotated?.videoId).toBe("nEWvIdEo987");
     expect(rotated?.embedUrl).toBe("https://www.youtube-nocookie.com/embed/nEWvIdEo987?autoplay=1&mute=1");
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("computes Digital Credit preferred effective yields and par spreads", () => {
+    const items = buildDigitalCreditInstruments([
+      { symbol: "STRF", displaySymbol: "STRF", name: "Strategy 10% Senior Pref", category: "stock", subCategory: "credit", price: 80, changePercent: 1.5, currency: "USD", delayed: true },
+      { symbol: "MSTR", displaySymbol: "MSTR", name: "Strategy", category: "stock", subCategory: "crypto", price: 380, changePercent: 4.2, currency: "USD", delayed: true },
+    ]);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      symbol: "STRF",
+      effectiveYieldPercent: 12.5,
+      parSpreadPercent: -20,
+    });
+    expect(items[1]).toMatchObject({
+      symbol: "MSTR",
+      effectiveYieldPercent: null,
+      parSpreadPercent: null,
+    });
+  });
+
+  it("parses SEC EDGAR submissions, FRED CSV series, Deribit options summary, and World Market Clocks", () => {
+    const filings = parseSecSubmissions(
+      {
+        filings: {
+          recent: {
+            accessionNumber: ["0001193125-26-012345", "0001193125-26-012340"],
+            filingDate: ["2026-12-28", "2026-12-20"],
+            reportDate: ["2026-12-28", "2026-12-20"],
+            form: ["8-K", "4"],
+            primaryDocument: ["d8k.htm", "form4.xml"],
+            primaryDocDescription: ["Bitcoin Treasury Acquisition 8-K", "Form 4"],
+          },
+        },
+      },
+      { ticker: "MSTR", company: "Strategy Inc.", cik: "0001050446", group: "btc-treasury" },
+    );
+    expect(filings).toHaveLength(1);
+    expect(filings[0]).toMatchObject({
+      ticker: "MSTR",
+      form: "8-K",
+      url: "https://www.sec.gov/Archives/edgar/data/1050446/000119312526012345/d8k.htm",
+    });
+
+    const cpiRows = ["observation_date,CPIAUCSL"];
+    for (let i = 0; i < 14; i += 1) {
+      cpiRows.push(`2025-${String((i % 12) + 1).padStart(2, "0")}-01,${(300 + i * 0.75).toFixed(2)}`);
+    }
+    const cpi = parseFredCsvSeries(cpiRows.join("\n"), {
+      id: "CPIAUCSL",
+      label: "US CPI Inflation (YoY)",
+      shortLabel: "US CPI YoY",
+      unit: "%",
+      mode: "yoy",
+    });
+    expect(cpi?.value).toBeCloseTo(2.99, 1);
+
+    const curve = parseFredCsvSeries("observation_date,T10Y2Y\n2026-12-28,0.25\n2026-12-29,-0.12\n", {
+      id: "T10Y2Y",
+      label: "10Y-2Y",
+      shortLabel: "10Y-2Y",
+      unit: "bps",
+      mode: "bps",
+    });
+    expect(curve).toMatchObject({ value: -12, delta: -37, note: "INVERTED" });
+    expect(upcomingFomcEvents(Date.parse("2026-12-30T12:00:00Z")).length).toBeGreaterThan(0);
+
+    const opt = parseDeribitOptionsSummary(
+      {
+        result: [
+          { instrument_name: "BTC-26MAR27-100000-C", open_interest: 1200, volume: 300, mark_iv: 58 },
+          { instrument_name: "BTC-26MAR27-90000-P", open_interest: 600, volume: 150, mark_iv: 64 },
+        ],
+      },
+      95_000,
+    );
+    expect(opt).toMatchObject({
+      totalOiBtc: 1800,
+      callsOiBtc: 1200,
+      putsOiBtc: 600,
+      putCallRatio: 0.5,
+      avgMarkIvPercent: 60,
+      topExpiry: "26MAR27",
+      maxPainUsd: 100_000,
+    });
+
+    const clocks = getWorldMarketClocks(new Date("2026-12-30T15:00:00Z"));
+    expect(clocks).toHaveLength(4);
+    expect(clocks.find((c) => c.id === "nyc")?.session).toBe("OPEN");
+    expect(clocks.find((c) => c.id === "lon")?.session).toBe("OPEN");
+    expect(clocks.find((c) => c.id === "btc")?.session).toBe("24/7");
   });
 });
