@@ -832,6 +832,7 @@ export function parseYoutubeLiveHtml(
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
+  hasValue?: boolean;
   inflight?: Promise<T>;
 }
 
@@ -1160,25 +1161,29 @@ export class TerminalService {
   ): Promise<T> {
     const current = getEntry();
     const t = this.now();
-    if (current && t < current.expiresAt) return current.value;
+    if (current && current.hasValue !== false && t < current.expiresAt) return current.value;
     if (current?.inflight) return current.inflight;
 
     const promise = loader()
       .then((value) => {
-        setEntry({ value, expiresAt: this.now() + ttlMs });
+        setEntry({ value, expiresAt: this.now() + ttlMs, hasValue: true });
         return value;
       })
       .catch(() => {
-        if (current) {
-          setEntry({ value: current.value, expiresAt: this.now() + Math.min(ttlMs, 30_000) });
+        if (current && current.hasValue !== false) {
+          setEntry({ value: current.value, expiresAt: this.now() + Math.min(ttlMs, 30_000), hasValue: true });
           return current.value;
         }
+        setEntry({ value: undefined as unknown as T, expiresAt: 0, hasValue: false });
         throw new Error("Upstream unavailable");
       });
 
-    if (current) {
-      setEntry({ ...current, inflight: promise });
-    }
+    setEntry({
+      value: current ? current.value : (undefined as unknown as T),
+      expiresAt: current ? current.expiresAt : 0,
+      hasValue: current ? current.hasValue !== false : false,
+      inflight: promise,
+    });
     return promise;
   }
 
@@ -1996,21 +2001,27 @@ export class TerminalService {
             Accept: "application/json",
             "User-Agent": "PRICEB.TC Terminal contact@foreign.rodeo",
           };
-          const groups = await Promise.all(
-            SEC_ISSUERS.map(async (spec) => {
-              try {
-                const res = await this.fetcher(`https://data.sec.gov/submissions/CIK${spec.cik}.json`, {
-                  headers,
-                  signal: AbortSignal.timeout(5_500),
-                });
-                if (!res.ok) return [] as SecFilingItem[];
-                const json = await res.json();
-                return parseSecSubmissions(json, spec, 4);
-              } catch {
-                return [] as SecFilingItem[];
-              }
-            }),
-          );
+          const groups: SecFilingItem[][] = [];
+          const chunkSize = 3;
+          for (let i = 0; i < SEC_ISSUERS.length; i += chunkSize) {
+            const chunk = SEC_ISSUERS.slice(i, i + chunkSize);
+            const batch = await Promise.all(
+              chunk.map(async (spec) => {
+                try {
+                  const res = await this.fetcher(`https://data.sec.gov/submissions/CIK${spec.cik}.json`, {
+                    headers,
+                    signal: AbortSignal.timeout(5_500),
+                  });
+                  if (!res.ok) return [] as SecFilingItem[];
+                  const json = await res.json();
+                  return parseSecSubmissions(json, spec, 4);
+                } catch {
+                  return [] as SecFilingItem[];
+                }
+              }),
+            );
+            groups.push(...batch);
+          }
           const filings = groups
             .flat()
             .sort((a, b) => b.filingDate.localeCompare(a.filingDate))
@@ -2055,7 +2066,7 @@ export class TerminalService {
           const fetched = await Promise.all(
             FRED_SERIES.map(async (spec) => {
               try {
-                const res = await this.fetcher(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${spec.id}`, {
+                const res = await this.fetcher(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${spec.id}&cosd=2024-01-01`, {
                   headers: { Accept: "text/csv", "User-Agent": "priceb.tc/1.0" },
                   signal: AbortSignal.timeout(5_500),
                 });

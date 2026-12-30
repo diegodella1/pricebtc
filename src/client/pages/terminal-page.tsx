@@ -536,7 +536,8 @@ export function TerminalPage() {
   }, [watchlist]);
 
   useEffect(() => {
-    const known = new Set((terminal?.markets ?? []).flatMap((m) => [m.symbol.toUpperCase(), m.displaySymbol.toUpperCase()]));
+    if (!terminal?.markets) return;
+    const known = new Set(terminal.markets.flatMap((m) => [m.symbol.toUpperCase(), m.displaySymbol.toUpperCase()]));
     const missing = watchlist.filter((sym) => !known.has(sym) && !customQuotes[sym] && !customQuoteFailed[sym]);
     if (!missing.length) return;
     const controller = new AbortController();

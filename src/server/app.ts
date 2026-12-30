@@ -118,8 +118,6 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerResponsePolicies(app);
 
-  registerResponsePolicies(app);
-
   // Register routes after the limiter's onRoute hook is installed.
   void app.register(async routes => registerApplicationRoutes(routes, options));
   return app;
