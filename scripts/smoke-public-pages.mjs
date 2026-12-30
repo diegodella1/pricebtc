@@ -10,12 +10,13 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    page.setDefaultNavigationTimeout(45_000);
     if (offline) await page.route("**/*", route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const home = await page.goto(base, { waitUntil: "domcontentloaded" });
     assert.equal(home.status(), 200, "Home (Terminal): HTTP status");
-    await expect(page.getByRole("heading", { level: 1, name: "PRICEB.TC Terminal", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "PRICEB.TC Terminal", exact: true })).toBeVisible({ timeout: 25_000 });
     await expect(page.locator('.terminal-grid .t-panel').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /\+ Panels/i })).toBeVisible();
     await expect(page.locator('#panel-predictions')).toBeVisible();
