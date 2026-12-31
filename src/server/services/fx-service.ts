@@ -1,5 +1,5 @@
 import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import Decimal from "decimal.js";
 import { z } from "zod";
@@ -44,6 +44,7 @@ export class FxService {
   private readonly now: () => number;
   private readonly logger: Pick<Console, "info" | "warn" | "error">;
   private cache: FxCache | null = null;
+  private cachedCurrencies: { key: string; list: CurrencyInfo[] } | null = null;
   private refreshTimer: NodeJS.Timeout | null = null;
 
   constructor(options: FxServiceOptions) {
@@ -85,10 +86,16 @@ export class FxService {
   }
 
   getCurrencies(): CurrencyInfo[] {
-    const displayNames = new Intl.DisplayNames(["en"], { type: "currency" });
-    const codes = new Set(["USD", ...Object.keys(this.getUsableRates())]);
+    const rates = this.getUsableRates();
+    const cacheKey = this.cache && this.getStatus().state !== "expired" ? this.cache.updatedAt : "usd-only";
+    if (this.cachedCurrencies && this.cachedCurrencies.key === cacheKey) {
+      return this.cachedCurrencies.list;
+    }
 
-    return [...codes]
+    const displayNames = new Intl.DisplayNames(["en"], { type: "currency" });
+    const codes = new Set(["USD", ...Object.keys(rates)]);
+
+    const list = [...codes]
       .filter((code) => /^[A-Z]{3}$/.test(code))
       .map((code) => ({
         code,
@@ -100,6 +107,9 @@ export class FxService {
         if (right.code === "USD") return 1;
         return left.name.localeCompare(right.name, "en");
       });
+
+    this.cachedCurrencies = { key: cacheKey, list };
+    return list;
   }
 
   getStatus(): { state: "live" | "stale" | "expired" | "unavailable"; updatedAt: string | null } {
@@ -155,7 +165,7 @@ export class FxService {
 
   private async persistCache(): Promise<void> {
     if (!this.cache) return;
-    const directory = this.cachePath.slice(0, this.cachePath.lastIndexOf("/"));
+    const directory = dirname(this.cachePath);
     await mkdir(directory, { recursive: true });
     const temporaryPath = `${this.cachePath}.${process.pid}.tmp`;
     await writeFile(temporaryPath, `${JSON.stringify(this.cache)}\n`, { mode: 0o600 });

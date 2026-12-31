@@ -212,7 +212,9 @@ export class BidService {
           ? "pending"
           : "approved";
       const asset =
-        typeof input.logo_asset_id === "string" ? input.logo_asset_id : null;
+        input.logo_asset_id === undefined
+          ? (existing?.logo_asset_id ?? null)
+          : input.logo_asset_id;
       if (
         asset &&
         !(
@@ -594,13 +596,15 @@ export class BidService {
       const received = snapshot.receivedAt
         ? new Date(snapshot.receivedAt)
         : null;
+      // Allow 5s tolerance for whole-second provider timestamps (receivedDate * 1000) vs ms created_at
+      const createdFloor = new Date(p.created_at.getTime() - 5000);
       const temporal =
         received &&
         Number.isFinite(received.getTime()) &&
         received >= round.starts_at &&
         received < round.ends_at &&
         received < (p.expires_at ?? p.requested_expires_at) &&
-        received >= p.created_at;
+        received >= createdFloor;
       const normalStatus =
         !snapshot.additionalStatus || snapshot.additionalStatus === "None";
       const receipts =
@@ -630,7 +634,7 @@ export class BidService {
         receiptsMatch &&
         receipts.every(
           (r) =>
-            new Date(r.receivedAt) >= p.created_at &&
+            new Date(r.receivedAt) >= createdFloor &&
             new Date(r.receivedAt) < (p.expires_at ?? p.requested_expires_at),
         ) &&
         association &&
@@ -741,31 +745,32 @@ export class BidService {
           null,
         );
       if (
-        association &&
-        snapshot.state === "settled" &&
-        snapshot.verifiedPaymentIds.length &&
-        !snapshot.manuallyMarked
-      )
-        await this.event(
-          sql,
-          "payment_settled",
-          `settled:${p.id}`,
-          p.round_id,
-          p.participant_id,
-          p.id,
-          source,
-          null,
-          {
-            amount_sats: snapshot.receivedSats,
-            credit_status: evidence ? "credited" : "review",
-          },
-        );
-      if (
         snapshot.state !== "settled" ||
         !evidence ||
         p.credit_status === "excluded"
-      )
+      ) {
+        if (
+          association &&
+          snapshot.state === "settled" &&
+          snapshot.verifiedPaymentIds.length &&
+          !snapshot.manuallyMarked
+        )
+          await this.event(
+            sql,
+            "payment_settled",
+            `settled:${p.id}`,
+            p.round_id,
+            p.participant_id,
+            p.id,
+            source,
+            null,
+            {
+              amount_sats: snapshot.receivedSats,
+              credit_status: "review",
+            },
+          );
         return;
+      }
       const sequence = (BigInt(round.credit_sequence) + 1n).toString();
       const total =
         (

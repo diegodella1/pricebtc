@@ -1,6 +1,6 @@
 import { SiteHeader } from "../components/site-header.js";
 import { useEffect, useState } from "react";
-import { BID_API, type Entry, recordEvent } from "./api.js";
+import { BID_API, type Entry, recordEvent, sats } from "./api.js";
 import "./sats-bid.css";
 
 export function BidShell({
@@ -79,41 +79,52 @@ export function EntryLogo({ entry }: { entry: Entry }) {
     </span>
   );
 }
-export function Ranking({ entries, cryptoEnabled = false }: { entries: Entry[]; cryptoEnabled?: boolean }) {
+export function Ranking({
+  entries,
+  cryptoEnabled = false,
+  unit = "usd",
+}: {
+  entries: Entry[];
+  cryptoEnabled?: boolean;
+  unit?: "usd" | "sats";
+}) {
   const LEADERBOARD_SIZE = 21;
   const emptySlots = Math.max(0, LEADERBOARD_SIZE - entries.length);
-  
-  const formatAmount = (totalUsd: string) => {
-    const num = parseFloat(totalUsd);
+
+  const formatUsd = (totalUsd?: string) => {
+    const num = parseFloat(totalUsd ?? "");
     if (isNaN(num)) return "$0.00";
     return `$${num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
-  
+
   return (
     <ol className="bid-ranking">
-      {entries.map((entry, index) => (
-        <li key={entry.id}>
-          <span className="bid-rank">
-            {String(entry.position ?? index + 1).padStart(2, "0")}
-          </span>
-          <EntryLogo entry={entry} />
-          <div className="bid-entry-copy">
-            <a
-              href={entry.url}
-              target="_blank"
-              rel="sponsored ugc noopener noreferrer"
-            >
-              {entry.name} ↗
-            </a>
-            <p>{entry.description}</p>
-            <small>{entry.normalized_domain}</small>
-          </div>
-          <strong>
-            {formatAmount(entry.total_usd)}
-            <small>USD</small>
-          </strong>
-        </li>
-      ))}
+      {entries.map((entry, index) => {
+        const useSats = unit === "sats" || (!entry.total_usd && Boolean(entry.total_sats));
+        return (
+          <li key={entry.id}>
+            <span className="bid-rank">
+              {String(entry.position ?? index + 1).padStart(2, "0")}
+            </span>
+            <EntryLogo entry={entry} />
+            <div className="bid-entry-copy">
+              <a
+                href={entry.url}
+                target="_blank"
+                rel="sponsored ugc noopener noreferrer"
+              >
+                {entry.name} ↗
+              </a>
+              <p>{entry.description}</p>
+              <small>{entry.normalized_domain}</small>
+            </div>
+            <strong>
+              {useSats ? sats(entry.total_sats) : formatUsd(entry.total_usd)}
+              <small>{useSats ? "sats" : "USD"}</small>
+            </strong>
+          </li>
+        );
+      })}
       {Array.from({ length: emptySlots }, (_, i) => (
         <li key={`empty-${i}`} className="bid-empty-slot">
           <span className="bid-rank">
@@ -364,7 +375,7 @@ export function LogoRail({
   }
 
   return (
-    <div className="logo-rail">
+    <div className="logo-rail" role="list" aria-label="Sponsor logo rail">
       {Array.from({ length: 5 }, (_, i) => {
         const position = i + 3;
         const sponsor = sponsors[i] || null;

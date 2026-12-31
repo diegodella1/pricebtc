@@ -90,9 +90,7 @@ export function ComingSoonHome() {
           <p className="bid-home-subtitle">Support PRICEB.TC with crypto contributions and rank in the Top 21.</p>
         </div>
       </div>
-      <div id="waitlist">
-        <WaitlistForm />
-      </div>
+      <WaitlistForm />
       <SponsorInventory />
       <div className="sponsor-explanation" id="sponsor-how"><h3>How sponsorship works</h3><SponsorExplanation showStats={true} /></div>
       <EmptyLaunchRanking />
@@ -106,9 +104,7 @@ export function ComingSoonPage({ archive = false }: { archive?: boolean }) {
       title={archive ? "The story starts soon." : "Pay crypto. Rank Top 21. Stay visible."}
       eyebrow="SPONSORS / TOP 21 CUMULATIVE"
     >
-      <div id="waitlist">
-        <WaitlistForm />
-      </div>
+      <WaitlistForm />
       {archive ? (
         <div className="bid-empty">
           <h2>No completed rounds yet.</h2>

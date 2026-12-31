@@ -23,22 +23,30 @@ export function StatusPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const controller = new AbortController();
     async function fetchHealth() {
       try {
-        const response = await fetch("/healthz");
+        const response = await fetch("/healthz", { signal: controller.signal });
         if (!response.ok) throw new Error("Health check failed");
         const data = await response.json();
-        setHealth(data);
-        setError(null);
+        if (!controller.signal.aborted) {
+          setHealth(data);
+          setError(null);
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to fetch status");
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : "Failed to fetch status");
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
-    fetchHealth();
-    const interval = setInterval(fetchHealth, 30000);
-    return () => clearInterval(interval);
+    void fetchHealth();
+    const interval = setInterval(() => void fetchHealth(), 30000);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
   }, []);
 
   const services: ServiceStatus[] = health
@@ -48,7 +56,7 @@ export function StatusPage() {
           status:
             health.market.state === "live"
               ? "operational"
-              : health.market.state === "connecting"
+              : health.market.state === "connecting" || health.market.state === "degraded"
                 ? "degraded"
                 : "outage",
           detail: health.market.lastUpdateAt

@@ -477,6 +477,7 @@ export function TerminalPage() {
   const [sharedCopied, setSharedCopied] = useState(false);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const cmdInputRef = useRef<HTMLInputElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const lastLiveSwapAt = useRef<number>(0);
   const prevBtcPriceRef = useRef<number | null>(null);
   const undoTimerRef = useRef<number | null>(null);
@@ -604,42 +605,51 @@ export function TerminalPage() {
     }
   }, [watchlist]);
 
+  const customAttemptedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!terminal?.markets) return;
     const known = new Set(terminal.markets.flatMap((m) => [m.symbol.toUpperCase(), m.displaySymbol.toUpperCase()]));
-    const missing = watchlist.filter((sym) => !known.has(sym) && !customQuotes[sym] && !customQuoteFailed[sym]);
-    if (!missing.length) return;
-    const controller = new AbortController();
-    void Promise.all(
-      missing.slice(0, 6).map(async (sym) => {
-        try {
-          const res = await fetch(`/api/terminal/chart?symbol=${encodeURIComponent(sym)}&range=5d`, { signal: controller.signal });
-          if (!res.ok) {
-            if (!controller.signal.aborted) setCustomQuoteFailed((prev) => ({ ...prev, [sym]: true }));
-            return;
-          }
-          const json = (await res.json()) as { symbol: string; name: string; price: number; changePercent: number | null; currency: string };
-          if (controller.signal.aborted) return;
-          setCustomQuotes((prev) => ({
-            ...prev,
-            [sym]: {
-              symbol: json.symbol,
-              displaySymbol: sym,
-              name: json.name,
-              category: "stock",
-              price: json.price,
-              changePercent: json.changePercent,
-              currency: json.currency || "USD",
-              delayed: true,
-            },
-          }));
-        } catch {
-          /* Custom symbol optional */
-        }
-      }),
+    const missing = watchlist.filter(
+      (sym) => !known.has(sym) && !customAttemptedRef.current.has(sym),
     );
+    if (!missing.length) return;
+    const batch = missing.slice(0, 6);
+    for (const sym of batch) customAttemptedRef.current.add(sym);
+    const controller = new AbortController();
+    void Promise.allSettled(
+      batch.map(async (sym) => {
+        const res = await fetch(`/api/terminal/chart?symbol=${encodeURIComponent(sym)}&range=5d`, { signal: controller.signal });
+        if (!res.ok) return { sym, quote: null as TerminalMarketQuote | null };
+        const json = (await res.json()) as { symbol: string; name: string; price: number; changePercent: number | null; currency: string };
+        return {
+          sym,
+          quote: {
+            symbol: json.symbol,
+            displaySymbol: sym,
+            name: json.name,
+            category: "stock" as const,
+            price: json.price,
+            changePercent: json.changePercent,
+            currency: json.currency || "USD",
+            delayed: true,
+          },
+        };
+      }),
+    ).then((results) => {
+      if (controller.signal.aborted) return;
+      const nextQuotes: Record<string, TerminalMarketQuote> = {};
+      const nextFailed: Record<string, boolean> = {};
+      for (const r of results) {
+        if (r.status === "fulfilled") {
+          if (r.value.quote) nextQuotes[r.value.sym] = r.value.quote;
+          else nextFailed[r.value.sym] = true;
+        }
+      }
+      if (Object.keys(nextQuotes).length > 0) setCustomQuotes((prev) => ({ ...prev, ...nextQuotes }));
+      if (Object.keys(nextFailed).length > 0) setCustomQuoteFailed((prev) => ({ ...prev, ...nextFailed }));
+    });
     return () => controller.abort();
-  }, [customQuoteFailed, customQuotes, terminal?.markets, watchlist]);
+  }, [terminal?.markets, watchlist]);
 
   useEffect(() => {
     if (numericPrice == null) return;
@@ -660,10 +670,14 @@ export function TerminalPage() {
   useEffect(() => {
     if (!price) return;
     document.title = `${formatPrice(price.price, currency)} (${formatPercent(price.change24h)}) · Free Bitcoin Bloomberg Terminal | PRICEB.TC`;
+  }, [price, currency]);
+
+  useEffect(() => {
     return () => {
       document.title = "Free Bitcoin Bloomberg Terminal — Live Crypto Finance Terminal | PRICEB.TC";
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
     };
-  }, [price, currency]);
+  }, []);
 
   useEffect(() => {
     try {
@@ -689,6 +703,47 @@ export function TerminalPage() {
 
   const cycleQuoteUnit = useCallback(() => {
     setQuoteUnit((curr) => (curr === "usd" ? "btc" : curr === "btc" ? "sats" : "usd"));
+  }, []);
+
+  const handleMainTouchStart = useCallback((e: React.TouchEvent<HTMLElement>) => {
+    if (!isMobileViewport || maximized !== null || e.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target?.closest(".hero__chart, .t-sym-chart, .t-table-wrap, .currency-chips, .chart-bar, .t-filter-pills, .t-chip-bar, .t-fx-matrix, .t-tv-channels, .t-tv-stage, .terminal-mobile-dock, input, textarea, select")) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0]!;
+    if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+  }, [isMobileViewport, maximized]);
+
+  const handleMainTouchEnd = useCallback((e: React.TouchEvent<HTMLElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || !isMobileViewport || maximized !== null || e.changedTouches.length !== 1) return;
+    const touch = e.changedTouches[0]!;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    const dt = Date.now() - start.t;
+    if (dt > 550 || Math.abs(dx) < 68 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    const currIdx = MOBILE_TABS.findIndex((t) => t.id === mobileTab);
+    if (currIdx === -1) return;
+    const nextIdx = dx < 0 ? currIdx + 1 : currIdx - 1;
+    if (nextIdx >= 0 && nextIdx < MOBILE_TABS.length) {
+      setMaximized(null);
+      setMobileTab(MOBILE_TABS[nextIdx]!.id);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [isMobileViewport, maximized, mobileTab]);
+
+  const handleMainTouchCancel = useCallback(() => {
+    swipeStartRef.current = null;
   }, []);
 
   const applyPreset = useCallback((id: PresetId, adoptUnit = false) => {
@@ -740,6 +795,8 @@ export function TerminalPage() {
       }
       if (event.key === "Escape") {
         if (cmdOpen) { setCmdOpen(false); return; }
+        if (mobileMenuOpen) { setMobileMenuOpen(false); return; }
+        if (mobileToolsOpen) { setMobileToolsOpen(false); return; }
         if (desksOpen) { setDesksOpen(false); return; }
         if (helpOpen) { setHelpOpen(false); return; }
         if (inspectedQuote) { setInspectedQuote(null); return; }
@@ -780,7 +837,7 @@ export function TerminalPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [applyPreset, cmdOpen, desksOpen, drawerOpen, helpOpen, inspectedQuote, maximized, refreshTerminal, zenMode]);
+  }, [applyPreset, cmdOpen, desksOpen, drawerOpen, helpOpen, inspectedQuote, maximized, mobileMenuOpen, mobileToolsOpen, refreshTerminal, zenMode]);
 
   const jumpToPanel = useCallback((id: PanelId) => {
     if (isMobileViewport) {
@@ -886,10 +943,12 @@ export function TerminalPage() {
       setResizingId(null);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   }, [autoFit]);
 
   const nudgePanel = useCallback((id: PanelId, delta: -1 | 1) => {
@@ -1074,6 +1133,7 @@ export function TerminalPage() {
   );
 
   const commandItems = useMemo(() => {
+    if (!cmdOpen) return [];
     type CmdItem = { code: string; label: string; hint: string; run: () => void };
     const list: CmdItem[] = [
       ...ALL_PANEL_IDS.map((id) => ({
@@ -1139,7 +1199,7 @@ export function TerminalPage() {
       .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
       .slice(0, 14)
       .map((entry) => entry.item);
-  }, [applyPreset, cmdQuery, formatMarketNumber, jumpToPanel, selectSymbol, terminal?.markets]);
+  }, [applyPreset, cmdOpen, cmdQuery, formatMarketNumber, jumpToPanel, selectSymbol, terminal?.markets]);
 
   const chokepoints = useMemo(() => terminal?.geopolitics?.chokepoints ?? [], [terminal?.geopolitics?.chokepoints]);
   const disruptedRoutesCount = useMemo(() => chokepoints.filter((c) => c.status === "disrupted").length, [chokepoints]);
@@ -2774,12 +2834,24 @@ export function TerminalPage() {
                         <tr
                           key={item.symbol}
                           className="is-clickable"
+                          tabIndex={0}
+                          role="button"
                           title={`Click to chart ${item.symbol} · ${item.name} (${item.dividendFreq ?? item.kind})`}
                           onClick={() => {
                             if (matchingQuote) handleQuoteClick(matchingQuote);
                             else {
                               selectSymbol(item.symbol);
                               jumpToPanel("symbol-chart");
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              if (matchingQuote) handleQuoteClick(matchingQuote);
+                              else {
+                                selectSymbol(item.symbol);
+                                jumpToPanel("symbol-chart");
+                              }
                             }
                           }}
                           onDoubleClick={() => matchingQuote && setInspectedQuote(matchingQuote)}
@@ -3120,7 +3192,7 @@ export function TerminalPage() {
             onClick={() => { setCmdOpen(true); setCmdQuery(""); setCmdIndex(0); }}
             aria-label="Search tickers and commands"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
             </svg>
@@ -3132,7 +3204,7 @@ export function TerminalPage() {
             aria-expanded={mobileMenuOpen}
             aria-label="Open menu and settings"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
           </button>
@@ -3420,10 +3492,17 @@ export function TerminalPage() {
       </nav>
 
       {/* Draggable Modular Auto-Fit Grid */}
-      <main id="terminal-grid" className="terminal-main">
+      <main
+        id="terminal-grid"
+        className="terminal-main"
+        onTouchStart={handleMainTouchStart}
+        onTouchEnd={handleMainTouchEnd}
+        onTouchCancel={handleMainTouchCancel}
+      >
         <div
           ref={gridRef}
-          className="terminal-grid"
+          className={`terminal-grid${isMobileViewport ? " is-pwa-tab" : ""}`}
+          data-mobile-tab={isMobileViewport ? mobileTab : undefined}
           data-lead-row={useLeadTallRow ? "tall" : undefined}
           style={{ "--bento-rows": String(Math.min(4, Math.max(2, totalGridRows))) } as CSSProperties}
         >
@@ -3511,7 +3590,7 @@ export function TerminalPage() {
                       {isMax ? "⤡" : "⤢"}
                     </button>
                     {computedPanels.length > 1 && (
-                      <button type="button" onClick={() => togglePanel(item.id)} title="Hide panel" aria-label={`Hide ${meta.title}`}>×</button>
+                      <button type="button" data-desktop-only="true" onClick={() => togglePanel(item.id)} title="Hide panel" aria-label={`Hide ${meta.title}`}>×</button>
                     )}
                   </div>
                 </header>
@@ -3833,17 +3912,18 @@ export function TerminalPage() {
               className={`pwa-tabbar__btn${active ? " is-active" : ""}`}
               aria-current={active ? "page" : undefined}
               onClick={() => {
+                setMaximized(null);
                 setMobileTab(tab.id);
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                window.scrollTo({ top: 0, behavior: "instant" });
               }}
             >
               {tab.id === "pulse" && (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M3 12h4l3-7 4 14 3-7h4" />
                 </svg>
               )}
               {tab.id === "markets" && (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="3" y="3" width="7" height="7" rx="1.5" />
                   <rect x="14" y="3" width="7" height="7" rx="1.5" />
                   <rect x="3" y="14" width="7" height="7" rx="1.5" />
@@ -3851,18 +3931,18 @@ export function TerminalPage() {
                 </svg>
               )}
               {tab.id === "crypto" && (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M7 17 17 7M7 7h10v10" />
                 </svg>
               )}
               {tab.id === "macro" && (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9" />
                   <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
                 </svg>
               )}
               {tab.id === "intel" && (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" />
                   <circle cx="5" cy="19" r="1.5" fill="currentColor" />
                 </svg>

@@ -43,10 +43,10 @@ const bindGuard = startBindTimeout({
 const fx = new FxService({ dataDir: environment.PRICEBTC_DATA_DIR, apiUrl: environment.FX_API_URL });
 
 let market: MarketService | PriceAggregator;
-let coinbaseMarket: MarketService | null = null;
+let coinbaseFeed: CoinbaseFeed | null = null;
 
 if (environment.PRICE_INDEX === "vwap") {
-  const coinbaseFeed = new CoinbaseFeed({
+  coinbaseFeed = new CoinbaseFeed({
     wsUrl: environment.COINBASE_WS_URL,
     apiUrl: environment.COINBASE_API_URL,
   });
@@ -56,15 +56,10 @@ if (environment.PRICE_INDEX === "vwap") {
     apiUrl: environment.BINANCE_API_URL,
   });
 
-  coinbaseMarket = new MarketService({
-    wsUrl: environment.COINBASE_WS_URL,
-    apiUrl: environment.COINBASE_API_URL,
-  });
-
   market = new PriceAggregator({
     feeds: [coinbaseFeed, binanceFeed],
     coinbaseFallbackStats: () => {
-      const snapshot = coinbaseMarket?.getSnapshot();
+      const snapshot = coinbaseFeed?.getMarketSnapshot();
       if (!snapshot) return null;
       return {
         high: snapshot.high24h ?? "0",
@@ -79,7 +74,6 @@ if (environment.PRICE_INDEX === "vwap") {
     wsUrl: environment.COINBASE_WS_URL,
     apiUrl: environment.COINBASE_API_URL,
   });
-  coinbaseMarket = market;
 }
 
 const tradeVolume = new TradeVolumeService({ dataDir: environment.PRICEBTC_DATA_DIR, apiUrl: environment.COINBASE_API_URL });
@@ -98,7 +92,7 @@ const plausible = new PlausibleService(environment.PLAUSIBLE_DOMAIN, environment
 let bidding: ReturnType<typeof createBidRuntime> = null;
 try {
   const getBtcPrice = async () => {
-    const snapshot = coinbaseMarket?.getSnapshot() ?? market.getSnapshot();
+    const snapshot = coinbaseFeed?.getMarketSnapshot() ?? market.getSnapshot();
     return snapshot ? parseFloat(snapshot.priceUsd) : 0;
   };
   bidding = createBidRuntime(getBtcPrice);
@@ -117,7 +111,7 @@ try {
 let stripe: ReturnType<typeof createStripeRuntime> = null;
 try {
   const bidCfg = bidConfig();
-  stripe = createStripeRuntime(bidCfg.DATABASE_URL || undefined);
+  stripe = createStripeRuntime(bidCfg.DATABASE_URL || undefined, bidding?.pool);
 } catch {
   process.stderr.write("Stripe integration disabled: invalid configuration\n");
 }
@@ -138,57 +132,60 @@ const app = buildApp({
 
 let shuttingDown = false;
 let selfCheck: { stop: () => void } | null = null;
+let dailyRollupTimer: NodeJS.Timeout | null = null;
 
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   bindGuard.clear();
   selfCheck?.stop();
+  if (dailyRollupTimer) {
+    clearInterval(dailyRollupTimer);
+    dailyRollupTimer = null;
+  }
   app.log.info({ signal }, "Shutting down");
   streams.stop();
   market.stop();
-  if (coinbaseMarket && coinbaseMarket !== market) {
-    coinbaseMarket.stop();
-  }
   fx.stop();
-  await app.close();
-  await tradeVolume.stop();
+  await app.close().catch((err) => app.log.warn({ err }, "Fastify close error"));
+  await tradeVolume.stop().catch((err) => app.log.warn({ err }, "TradeVolume stop error"));
   if (bidding) {
     bidding.stop();
-    await bidding.pool.end();
+    await bidding.pool.end().catch((err) => app.log.warn({ err }, "Bidding pool close error"));
   }
-  await stripe?.pool.end();
+  if (stripe?.ownsPool) {
+    await stripe.pool.end().catch((err) => app.log.warn({ err }, "Stripe pool close error"));
+  }
 }
 
 async function main(): Promise<void> {
-  const marketStarts = [];
-  if (environment.PRICE_INDEX === "vwap" && coinbaseMarket && coinbaseMarket !== market) {
-    marketStarts.push(coinbaseMarket.start());
-  }
-  marketStarts.push(market.start());
-
-  await Promise.all([fx.start(), ...marketStarts, tradeVolume.start()]);
+  await Promise.all([fx.start(), market.start(), tradeVolume.start()]);
   logStartup("market services started");
-
-  try {
-    await dailyHistory.backfillFromCoinbase();
-    app.log.info("Daily history backfill complete");
-    logStartup("daily history ready");
-  } catch (error) {
-    app.log.warn({ error }, "Daily history backfill failed");
-    logStartup("daily history backfill failed");
-  }
-
-  setInterval(() => {
-    void dailyHistory.rollupLatestDay().catch((error) => {
-      app.log.warn({ error }, "Daily history rollup failed");
-    });
-  }, 60 * 60 * 1000);
 
   streams.start();
   await app.listen({ host: environment.HOST, port: environment.PORT });
   bindGuard.clear();
   logStartup("HTTP listening", { host: environment.HOST, port: environment.PORT });
+
+  // Run daily history backfill asynchronously so HTTP bind is never blocked on upstream latency
+  void dailyHistory
+    .backfillFromCoinbase()
+    .then(() => {
+      app.log.info("Daily history backfill complete");
+      logStartup("daily history ready");
+    })
+    .catch((error) => {
+      app.log.warn({ error }, "Daily history backfill failed");
+      logStartup("daily history backfill failed");
+    });
+
+  dailyRollupTimer = setInterval(() => {
+    void dailyHistory.rollupLatestDay().catch((error) => {
+      app.log.warn({ error }, "Daily history rollup failed");
+    });
+  }, 60 * 60 * 1000);
+  dailyRollupTimer.unref();
+
   selfCheck = startHttpSelfCheck({
     url: localHealthzUrl(environment.HOST, environment.PORT),
     intervalMs: environment.HTTP_SELFCHECK_INTERVAL_SECONDS * 1_000,

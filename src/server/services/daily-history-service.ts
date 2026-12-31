@@ -1,7 +1,7 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { z } from "zod";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export interface DailyCandle {
   date: string;
@@ -51,7 +51,7 @@ export class DailyHistoryService {
 
   private async ensureDataDir(): Promise<void> {
     if (!this.dataFile) return;
-    const dir = this.dataFile.split("/").slice(0, -1).join("/");
+    const dir = dirname(this.dataFile);
     if (!existsSync(dir)) {
       await mkdir(dir, { recursive: true });
     }
@@ -81,7 +81,9 @@ export class DailyHistoryService {
       const candles = Array.from(this.cache.values()).sort((a, b) =>
         a.date.localeCompare(b.date)
       );
-      await writeFile(this.dataFile, JSON.stringify(candles, null, 2), "utf-8");
+      const tmpFile = `${this.dataFile}.${process.pid}.tmp`;
+      await writeFile(tmpFile, JSON.stringify(candles, null, 2), { encoding: "utf-8", mode: 0o600 });
+      await rename(tmpFile, this.dataFile);
     } catch (error) {
       console.error("Failed to save daily history cache:", error);
     }
@@ -90,19 +92,23 @@ export class DailyHistoryService {
   async backfillFromCoinbase(): Promise<void> {
     await this.loadCache();
 
-    const launchDate = new Date(LAUNCH_DATE);
+    const launchDate = new Date(`${LAUNCH_DATE}T00:00:00.000Z`);
     const today = new Date(this.now());
-    const start = new Date(launchDate);
-    start.setUTCHours(0, 0, 0, 0);
-
     const end = new Date(today);
     end.setUTCHours(23, 59, 59, 999);
 
-    try {
-      const candles = await this.fetchDailyCandles(start, end);
+    const CHUNK_DAYS = 250;
+    const CHUNK_MS = CHUNK_DAYS * 24 * 60 * 60 * 1000;
 
-      for (const candle of candles) {
-        this.cache.set(candle.date, candle);
+    try {
+      let cursor = new Date(launchDate);
+      while (cursor <= end) {
+        const chunkEnd = new Date(Math.min(cursor.getTime() + CHUNK_MS - 1, end.getTime()));
+        const candles = await this.fetchDailyCandles(cursor, chunkEnd);
+        for (const candle of candles) {
+          this.cache.set(candle.date, candle);
+        }
+        cursor = new Date(chunkEnd.getTime() + 1);
       }
 
       await this.saveCache();
@@ -190,12 +196,12 @@ export class DailyHistoryService {
     const today = new Date(this.now());
     const todayStr = today.toISOString().split("T")[0];
 
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterday = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1, 0, 0, 0, 0));
     const yesterdayStr = yesterday.toISOString().split("T")[0];
+    const endOfToday = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), 23, 59, 59, 999));
 
     try {
-      const candles = await this.fetchDailyCandles(yesterday, today);
+      const candles = await this.fetchDailyCandles(yesterday, endOfToday);
 
       for (const candle of candles) {
         if (candle.date === todayStr || candle.date === yesterdayStr) {

@@ -4,7 +4,7 @@ import { ComingSoonPage } from "./coming-soon.js";
 import { BidShell, Ranking } from "./components.js";
 export default function ArchivePage() {
   const date = window.location.pathname.startsWith("/day/")
-    ? window.location.pathname.slice(5)
+    ? window.location.pathname.slice(5).replace(/\/+$/, "")
     : undefined;
   const history = window.location.pathname === "/history";
   const [board, setBoard] = useState<Board | null>(null);
@@ -58,8 +58,9 @@ export default function ArchivePage() {
   useEffect(() => {
     void load();
   }, [load]);
+  const isClosedDay = board?.round.status === "closed";
   useEffect(() => {
-    if (history || expanded) return;
+    if (history || expanded || isClosedDay) return;
     const refresh = () => {
       if (!document.hidden) void load();
     };
@@ -69,7 +70,7 @@ export default function ArchivePage() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [load, history, expanded]);
+  }, [load, history, expanded, isClosedDay]);
   if (comingSoon) return <ComingSoonPage archive={history || !!date} />;
   return (
     <BidShell
@@ -123,7 +124,7 @@ export default function ArchivePage() {
                     ? "Provisional — confirming payments"
                     : "Paid participation. Positions can change."}
             </p>
-            <Ranking entries={board.participants} />
+            <Ranking entries={board.participants} unit="sats" />
             <p className="bid-caption">
               {sats(board.total_sats)} sats · All confirmed participation
               payments, including moderated entries.

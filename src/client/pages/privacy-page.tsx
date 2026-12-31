@@ -37,11 +37,14 @@ export function PrivacyPage() {
             <li>Sponsorship preferences and advertising content you submit</li>
           </ul>
 
-          <h3>2.3 Cookies and Local Storage</h3>
+          <h3>2.3 Cookies, Local Storage, and Analytics</h3>
           <p>
-            The Service uses minimal cookies and browser local storage to remember your currency 
-            preference and widget configurations. These are functional cookies required for the 
-            Service to work properly. We do not use third-party tracking cookies or advertising networks.
+            The Service uses minimal cookies and browser local storage to remember your currency
+            preference, terminal layout, and widget configurations. Public pages use Google
+            Analytics 4 (GA4) to measure aggregate traffic and product usage. Embedded widgets
+            (<code>/embed</code>), OBS overlays (<code>/overlay</code>), and operator routes
+            (<code>/admin</code>) do not load GA4 or third-party tracking scripts. We do not use
+            advertising networks.
           </p>
         </section>
 

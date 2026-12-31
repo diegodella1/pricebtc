@@ -141,10 +141,10 @@ function releaseFixture(t) {
   writeFileSync(join(root, ".gitignore"), ".data/\ndist\n");
   writeFileSync(join(root, "package.json"), '{"type":"module"}');
   const executable = (name, body) => writeFileSync(join(bin, name), `#!/bin/bash\nset -e\n${body}\n`, { mode: 0o755 });
-  executable("rtk", `
-    if [ "$2" = ci ]; then mkdir -p node_modules; fi
-    if [ "\${3:-}" = lint ] && [ "\${FAIL_BUILD:-}" = yes ]; then exit 1; fi
-    if [ "\${3:-}" = build:preview ]; then
+  executable("npm", `
+    if [ "$1" = ci ]; then mkdir -p node_modules; fi
+    if [ "\${2:-}" = lint ] && [ "\${FAIL_BUILD:-}" = yes ]; then exit 1; fi
+    if [ "\${2:-}" = build:preview ]; then
       mkdir -p "$PRICEBTC_PREVIEW_DIR/client" "$PRICEBTC_PREVIEW_DIR/server"
       echo built > "$PRICEBTC_PREVIEW_DIR/client/index.html"
     fi`);

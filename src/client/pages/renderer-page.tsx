@@ -13,7 +13,8 @@ interface RendererPageProps {
 export function RendererPage({ mode }: RendererPageProps) {
   const config = useMemo(() => parseWidgetConfig(new URLSearchParams(window.location.search), mode), [mode]);
   const isClassicBtc = config.module === "btc-price";
-  const { price, connectionState } = useLivePrice(config.currency);
+  const needsLiveBtc = isClassicBtc || config.module === "ribbon" || config.unit !== "usd";
+  const { price, connectionState } = useLivePrice(config.currency, needsLiveBtc);
   const historyEnabled = isClassicBtc && config.showChart && layoutSupportsChart(config.layout);
   const { points, loading: historyLoading, error: historyError } = usePriceHistory(
     config.currency,

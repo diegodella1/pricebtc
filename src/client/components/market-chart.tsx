@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { fetchZones, groupZones, type ZoneSnapshot } from "../../shared/liquidations.js";
 import { HISTORY_RANGES, type HistoryRange } from "../../shared/widget-config.js";
 import { IS_STATIC_BUILD } from "../lib/api.js";
@@ -47,10 +47,15 @@ export function MarketChart({ range, onRange, wide, onExpand, ...chart }: Market
   const visible = enabled && !!chart.showVolume;
   const snapshot = useZones(range, visible);
   const spot = Number(chart.points.at(-1)?.price);
-  const zones = snapshot && spot > 0 && chart.points.length > 1
-    ? snapshot.active.filter(zone => zone.side === "long" ? zone.price < spot : zone.price > spot)
-    : [];
-  const clusters = groupZones(zones, spot);
+  const hasMultiplePoints = chart.points.length > 1;
+  const zones = useMemo(
+    () =>
+      snapshot && spot > 0 && hasMultiplePoints
+        ? snapshot.active.filter(zone => (zone.side === "long" ? zone.price < spot : zone.price > spot))
+        : [],
+    [snapshot, spot, hasMultiplePoints],
+  );
+  const clusters = useMemo(() => groupZones(zones, spot), [zones, spot]);
   return <>
     <div className="chart-bar">
       <div className="pill-controls" role="group" aria-label="Chart range">

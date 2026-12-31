@@ -78,13 +78,13 @@ function replaceMarked(html: string, name: string, value: string): string {
 }
 
 const PAY_WITH_FALLBACK =
-  /Pay with (?:crypto|BTC(?:, USDT, or USDC|, USDT|, USDC)?|USDT(?:, or USDC)?|USDC)/g;
+  /Pay with (?:crypto|BTC(?:, USDT, or USDC|(?:, | or )USDT|(?:, | or )USDC)?|USDT(?:(?:, | or )USDC)?|USDC)/g;
 const CLAIM_WITH_FALLBACK =
-  /Claim with (?:crypto|BTC(?:, USDT, or USDC|, USDT|, USDC)?|USDT(?:, or USDC)?|USDC)/g;
+  /Claim with (?:crypto|BTC(?:, USDT, or USDC|(?:, | or )USDT|(?:, | or )USDC)?|USDT(?:(?:, | or )USDC)?|USDC)/g;
 const CLAIM_SPOT_FALLBACK =
-  /Claim your spot with (?:crypto|BTC(?:, USDT, or USDC|, USDT|, USDC)?|USDT(?:, or USDC)?|USDC)/g;
+  /Claim your spot with (?:crypto|BTC(?:, USDT, or USDC|(?:, | or )USDT|(?:, | or )USDC)?|USDT(?:(?:, | or )USDC)?|USDC)/g;
 const CHOOSE_ASSET_FALLBACK =
-  /Select (?:an available asset|BTC \(SegWit\)(?:, USDT \(TRC20\), or USDC \(Solana\)|, USDT \(TRC20\)|, USDC \(Solana\))|USDT \(TRC20\)(?:, or USDC \(Solana\))?|USDC \(Solana\))/g;
+  /Select (?:an available asset|BTC \(SegWit\)(?:, USDT \(TRC20\), or USDC \(Solana\)|(?:, | or )USDT \(TRC20\)|(?:, | or )USDC \(Solana\))?|USDT \(TRC20\)(?:(?:, | or )USDC \(Solana\))?|USDC \(Solana\))/g;
 
 function rewriteCopyChunk(html: string, assets: AssetType[]): string {
   const payWith = formatPayWithCopy(assets);

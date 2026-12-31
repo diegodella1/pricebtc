@@ -1,59 +1,109 @@
-import { HomePage } from "./pages/home-page.js";
-import { RendererPage } from "./pages/renderer-page.js";
-import { TermsPage } from "./pages/terms-page.js";
-import { PrivacyPage } from "./pages/privacy-page.js";
-import { StatusPage } from "./pages/status-page.js";
-import { ApiPage } from "./pages/api-page.js";
-import { PricingPage } from "./pages/pricing-page.js";
-import { MethodologyPage } from "./pages/methodology-page.js";
-import { PriceHistoryPage } from "./pages/price-history-page.js";
-
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { ErrorBoundary } from "./components/error-boundary.js";
 import { IS_STATIC_BUILD } from "./lib/api.js";
-const StudioPage = lazy(() => import("./pages/studio-page.js").then(module => ({ default: module.StudioPage })));
-const TerminalPage = lazy(() => import("./pages/terminal-page.js").then(module => ({ default: module.TerminalPage })));
+
+const TerminalPage = lazy(() => import("./pages/terminal-page.js").then(m => ({ default: m.TerminalPage })));
+const HomePage = lazy(() => import("./pages/home-page.js").then(m => ({ default: m.HomePage })));
+const StudioPage = lazy(() => import("./pages/studio-page.js").then(m => ({ default: m.StudioPage })));
+const RendererPage = lazy(() => import("./pages/renderer-page.js").then(m => ({ default: m.RendererPage })));
+const ApiPage = lazy(() => import("./pages/api-page.js").then(m => ({ default: m.ApiPage })));
+const PriceHistoryPage = lazy(() => import("./pages/price-history-page.js").then(m => ({ default: m.PriceHistoryPage })));
+const PricingPage = lazy(() => import("./pages/pricing-page.js").then(m => ({ default: m.PricingPage })));
+const StatusPage = lazy(() => import("./pages/status-page.js").then(m => ({ default: m.StatusPage })));
+const TermsPage = lazy(() => import("./pages/terms-page.js").then(m => ({ default: m.TermsPage })));
+const PrivacyPage = lazy(() => import("./pages/privacy-page.js").then(m => ({ default: m.PrivacyPage })));
+const MethodologyPage = lazy(() => import("./pages/methodology-page.js").then(m => ({ default: m.MethodologyPage })));
+const SponsorsPage = lazy(() => import("./sats-bid/sponsors-page.js"));
 const ArchivePage = lazy(() => import("./sats-bid/archive.js"));
 const RulesPage = lazy(() => import("./sats-bid/rules.js"));
 const AdminPage = lazy(() => import("./sats-bid/admin.js"));
 
+function BidRedirect({ target }: { target: string }) {
+  useEffect(() => {
+    window.location.replace(target);
+  }, [target]);
+  return null;
+}
+
 export function App() {
   const path = window.location.pathname.replace(/\/index\.html$/, "").replace(/\/+$/, "") || "/";
-  
+
   if (path === "/bid" || path.startsWith("/bid/")) {
     const newPath = path.replace(/^\/bid/, "/sponsors");
-    window.location.replace(newPath + window.location.search);
-    return null;
+    return <BidRedirect target={newPath + window.location.search} />;
   }
-  
+
+  let view: React.ReactNode;
+  let loadingLabel = "Loading PRICEB.TC…";
+
   if (["/sponsors", "/leaderboard", "/history", "/rules", "/admin"].includes(path) || /^\/day\/\d{4}-\d{2}-\d{2}$/.test(path)) {
-    if (IS_STATIC_BUILD) return <main className="not-found"><span>SPONSORS</span><h1>LIVE SERVICE REQUIRED.</h1><p>This static edition provides Bitcoin price widgets. Paid sponsorship is unavailable here.</p><a className="button button--light" href="/">RETURN HOME →</a></main>;
-    const SponsorsPage = lazy(() => import("./sats-bid/sponsors-page.js"));
-    return <Suspense fallback={<main aria-busy="true">Loading Sponsors…</main>}>{path === "/sponsors" ? <SponsorsPage /> : path === "/rules" ? <RulesPage /> : path === "/admin" ? <AdminPage /> : <ArchivePage />}</Suspense>;
+    if (IS_STATIC_BUILD) {
+      view = (
+        <main className="not-found">
+          <span>SPONSORS</span>
+          <h1>LIVE SERVICE REQUIRED.</h1>
+          <p>This static edition provides Bitcoin price widgets. Paid sponsorship is unavailable here.</p>
+          <a className="button button--light" href="/">RETURN HOME →</a>
+        </main>
+      );
+    } else {
+      loadingLabel = "Loading Sponsors…";
+      view = path === "/sponsors"
+        ? <SponsorsPage />
+        : path === "/rules"
+          ? <RulesPage />
+          : path === "/admin"
+            ? <AdminPage />
+            : <ArchivePage />;
+    }
+  } else if (path === "/" || path === "/terminal") {
+    loadingLabel = "Loading PRICEB.TC Terminal…";
+    view = <TerminalPage />;
+  } else if (path === "/price") {
+    loadingLabel = "Loading BTC Spot…";
+    view = <HomePage />;
+  } else if (path === "/api") {
+    view = <ApiPage />;
+  } else if (path === "/price-history") {
+    view = <PriceHistoryPage />;
+  } else if (path === "/studio") {
+    loadingLabel = "Loading Widget Studio…";
+    view = <StudioPage />;
+  } else if (path === "/embed") {
+    view = <RendererPage mode="embed" />;
+  } else if (path === "/overlay") {
+    view = <RendererPage mode="overlay" />;
+  } else if (path === "/pricing") {
+    view = <PricingPage />;
+  } else if (path === "/status") {
+    view = <StatusPage />;
+  } else if (path === "/terms") {
+    view = <TermsPage />;
+  } else if (path === "/privacy") {
+    view = <PrivacyPage />;
+  } else if (path === "/methodology") {
+    view = <MethodologyPage />;
+  } else {
+    view = (
+      <main className="not-found">
+        <span>404 / SIGNAL LOST</span>
+        <h1>
+          NOTHING
+          <br />
+          ON THIS FREQUENCY.
+        </h1>
+        <a className="button button--light" href="/">
+          RETURN HOME →
+        </a>
+      </main>
+    );
   }
-  if (path === "/" || path === "/terminal") return <Suspense fallback={<main aria-busy="true">Loading PRICEB.TC Terminal…</main>}><TerminalPage /></Suspense>;
-  if (path === "/price") return <HomePage />;
-  if (path === "/api") return <ApiPage />;
-  if (path === "/price-history") return <PriceHistoryPage />;
-  if (path === "/studio") return <Suspense fallback={<main aria-busy="true">Loading Widget Studio…</main>}><StudioPage /></Suspense>;
-  if (path === "/embed") return <RendererPage mode="embed" />;
-  if (path === "/overlay") return <RendererPage mode="overlay" />;
-  if (path === "/pricing") return <PricingPage />;
-  if (path === "/status") return <StatusPage />;
-  if (path === "/terms") return <TermsPage />;
-  if (path === "/privacy") return <PrivacyPage />;
-  if (path === "/methodology") return <MethodologyPage />;
 
   return (
-    <main className="not-found">
-      <span>404 / SIGNAL LOST</span>
-      <h1>
-        NOTHING
-        <br />
-        ON THIS FREQUENCY.
-      </h1>
-      <a className="button button--light" href="/">
-        RETURN HOME →
-      </a>
-    </main>
+    <ErrorBoundary>
+      <Suspense fallback={<main aria-busy="true">{loadingLabel}</main>}>
+        {view}
+      </Suspense>
+    </ErrorBoundary>
   );
 }

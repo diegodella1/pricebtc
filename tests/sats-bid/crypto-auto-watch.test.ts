@@ -32,44 +32,6 @@ describe.skipIf(!url)("Crypto auto-watch claim", () => {
   beforeAll(async () => {
     await pool.query(`CREATE SCHEMA ${schema}`);
     await migrate(pool);
-    
-    await pool.query(`
-      CREATE TABLE crypto_sponsors (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        session_id uuid NOT NULL,
-        participant_id uuid,
-        name text NOT NULL,
-        description text NOT NULL,
-        url text NOT NULL,
-        normalized_domain text NOT NULL,
-        logo_asset_id uuid,
-        asset_type text NOT NULL CHECK(asset_type IN ('USDT_TRC20', 'USDC_SOL', 'BTC')),
-        deposit_address text NOT NULL,
-        tx_hash text,
-        amount_units text NOT NULL,
-        amount_usd numeric(12,2) NOT NULL,
-        btc_usd_rate numeric(12,2),
-        validation_status text NOT NULL DEFAULT 'pending' CHECK(validation_status IN ('watching', 'pending', 'validating', 'confirmed', 'rejected', 'failed')),
-        confirmations integer DEFAULT 0,
-        required_confirmations integer NOT NULL,
-        explorer_data jsonb,
-        validation_error text,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        validated_at timestamptz,
-        confirmed_at timestamptz,
-        UNIQUE(asset_type, deposit_address, tx_hash)
-      );
-      
-      CREATE INDEX idx_crypto_sponsors_watching ON crypto_sponsors(asset_type, deposit_address, created_at)
-        WHERE validation_status = 'watching' AND tx_hash IS NULL;
-      
-      CREATE TABLE deposit_watcher_cursors (
-        asset_type text PRIMARY KEY CHECK(asset_type IN ('USDT_TRC20', 'USDC_SOL', 'BTC')),
-        last_tx_hash text,
-        last_poll_at timestamptz NOT NULL DEFAULT now(),
-        consecutive_errors integer NOT NULL DEFAULT 0
-      );
-    `);
   }, 30000);
 
   afterAll(async () => {

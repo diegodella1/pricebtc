@@ -7,6 +7,9 @@ import { parseClaimAssetList } from "./sponsor-copy.js";
 
 export type AssetType = "USDT_TRC20" | "USDC_SOL" | "BTC";
 
+export const TRON_USDT_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+export const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
 export interface CryptoSponsor {
   id: string;
   session_id: string;
@@ -41,6 +44,15 @@ export interface AssetConfig {
   network: string;
   warningMessage: string;
   confirmationWaitMessage: string;
+}
+
+export interface TxValidationResult {
+  amount: string;
+  amountUsd?: number;
+  confirmations: number;
+  valid: boolean;
+  retryable?: boolean;
+  error?: string;
 }
 
 export function getAvailableAssets(config: BidConfig): AssetConfig[] {
@@ -110,6 +122,13 @@ export interface CryptoPaymentInput {
   tx_hash?: string | null;
 }
 
+export function isValidTxHash(assetType: AssetType, txHash: string): boolean {
+  if (assetType === "USDC_SOL") {
+    return /^[1-9A-HJ-NP-Za-km-z]{64,96}$/.test(txHash);
+  }
+  return /^[a-fA-F0-9]{64}$/.test(txHash);
+}
+
 export async function createCryptoPayment(
   pool: pg.Pool,
   config: BidConfig,
@@ -128,26 +147,24 @@ export async function createCryptoPayment(
     );
   }
 
-  if (input.tx_hash) {
-    if (!/^[a-fA-F0-9]{64}$/.test(input.tx_hash) && input.asset_type !== "BTC") {
-      throw new BidError(
-        "INVALID_TX_HASH",
-        "Invalid transaction hash format.",
-        422,
-      );
-    }
+  const trimmedHash = input.tx_hash?.trim() || null;
 
-    if (input.asset_type === "BTC" && !/^[a-fA-F0-9]{64}$/.test(input.tx_hash)) {
+  if (trimmedHash) {
+    if (!isValidTxHash(input.asset_type, trimmedHash)) {
       throw new BidError(
         "INVALID_TX_HASH",
-        "Invalid Bitcoin transaction hash format.",
+        input.asset_type === "BTC"
+          ? "Invalid Bitcoin transaction hash format."
+          : input.asset_type === "USDC_SOL"
+            ? "Invalid Solana transaction signature format."
+            : "Invalid transaction hash format.",
         422,
       );
     }
 
     const existing = await pool.query(
       "SELECT id, validation_status FROM crypto_sponsors WHERE asset_type=$1 AND deposit_address=$2 AND tx_hash=$3",
-      [input.asset_type, asset.address, input.tx_hash],
+      [input.asset_type, asset.address, trimmedHash],
     );
 
     if (existing.rowCount && existing.rowCount > 0) {
@@ -163,8 +180,18 @@ export async function createCryptoPayment(
   }
 
   return transaction(pool, async (sql) => {
+    if (input.logo_asset_id) {
+      const ownedAsset = await sql.query(
+        "SELECT 1 FROM assets WHERE id=$1 AND session_id=$2",
+        [input.logo_asset_id, sessionId],
+      );
+      if (!ownedAsset.rowCount) {
+        throw new BidError("INVALID_ASSET", "Logo does not belong to this session.", 422);
+      }
+    }
+
     const id = randomUUID();
-    const status = input.tx_hash ? "pending" : "watching";
+    const status = trimmedHash ? "pending" : "watching";
 
     await sql.query(
       `INSERT INTO crypto_sponsors(
@@ -183,7 +210,7 @@ export async function createCryptoPayment(
         input.logo_asset_id || null,
         input.asset_type,
         asset.address,
-        input.tx_hash || null,
+        trimmedHash,
         asset.confirmations,
         status,
         clock(),
@@ -195,12 +222,12 @@ export async function createCryptoPayment(
       [id],
     );
 
-    return result.rows[0];
+    return result.rows[0]!;
   });
 }
 
 export async function getCryptoPayment(
-  pool: pg.Pool,
+  pool: pg.Pool | pg.PoolClient,
   id: string,
 ): Promise<CryptoSponsor | null> {
   const result = await pool.query<CryptoSponsor>(
@@ -214,8 +241,8 @@ export async function validateTronscanTx(
   config: BidConfig,
   address: string,
   txHash: string,
-): Promise<{ amount: string; confirmations: number; valid: boolean; error?: string }> {
-  const url = `${config.TRONSCAN_API_URL}/api/transaction-info?hash=${txHash}`;
+): Promise<TxValidationResult> {
+  const url = `${config.TRONSCAN_API_URL}/api/transaction-info?hash=${encodeURIComponent(txHash)}`;
   const headers: Record<string, string> = {};
   if (config.TRONSCAN_API_KEY) {
     headers["TRON-PRO-API-KEY"] = config.TRONSCAN_API_KEY;
@@ -223,29 +250,78 @@ export async function validateTronscanTx(
 
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
   if (!response.ok) {
-    return { amount: "0", confirmations: 0, valid: false, error: "Explorer API error" };
+    return { amount: "0", confirmations: 0, valid: false, retryable: true, error: "Explorer API error" };
   }
 
   const data = await response.json();
 
-  if (!data.confirmed || data.contractRet !== "SUCCESS") {
-    return { amount: "0", confirmations: data.confirmations || 0, valid: false, error: "Transaction not confirmed" };
+  if (data.contractRet && data.contractRet !== "SUCCESS") {
+    return { amount: "0", confirmations: data.confirmations || 0, valid: false, error: `Transaction failed (${data.contractRet})` };
   }
 
-  const recipient = data.trigger_info?.parameter?._to;
-  if (!recipient || recipient.toLowerCase() !== address.toLowerCase()) {
-    return { amount: "0", confirmations: data.confirmations || 0, valid: false, error: "Wrong recipient address" };
+  if (!data.confirmed) {
+    return { amount: "0", confirmations: Number(data.confirmations) || 0, valid: true, retryable: true };
   }
 
-  const amount = data.trigger_info?.parameter?._value || "0";
-  return { amount, confirmations: data.confirmations || 0, valid: true };
+  // Prefer verified TRC20 Transfer event logs matching exact official USDT contract & recipient
+  const trc20Events = Array.isArray(data.trc20TransferInfo) ? data.trc20TransferInfo : [];
+  if (trc20Events.length > 0) {
+    let total = 0n;
+    for (const ev of trc20Events) {
+      if (
+        ev.contract_address === TRON_USDT_CONTRACT &&
+        ev.to_address === address &&
+        (ev.decimals === undefined || Number(ev.decimals) === 6) &&
+        typeof ev.amount_str === "string" &&
+        /^\d+$/.test(ev.amount_str)
+      ) {
+        total += BigInt(ev.amount_str);
+      }
+    }
+    if (total <= 0n) {
+      return { amount: "0", confirmations: Number(data.confirmations) || 0, valid: false, error: "No official USDT TRC20 transfer to deposit address" };
+    }
+    return { amount: total.toString(), confirmations: Number(data.confirmations) || 0, valid: true };
+  }
+
+  // Fallback to trigger_info ONLY if exact USDT contract + transfer method + exact recipient match
+  const trigger = data.trigger_info;
+  const contractAddress = trigger?.contract_address;
+  const methodName = String(trigger?.methodName ?? trigger?.method ?? "");
+  const recipient = trigger?.parameter?._to;
+  const value = trigger?.parameter?._value;
+
+  if (contractAddress !== TRON_USDT_CONTRACT) {
+    return { amount: "0", confirmations: Number(data.confirmations) || 0, valid: false, error: "Unsupported TRC20 contract (expected USDT)" };
+  }
+  if (!/^transfer(\(|$)/i.test(methodName)) {
+    return { amount: "0", confirmations: Number(data.confirmations) || 0, valid: false, error: "Transaction is not a TRC20 transfer" };
+  }
+  if (!recipient || recipient !== address) {
+    return { amount: "0", confirmations: Number(data.confirmations) || 0, valid: false, error: "Wrong recipient address" };
+  }
+  if (typeof value !== "string" || !/^\d+$/.test(value) || BigInt(value) <= 0n) {
+    return { amount: "0", confirmations: Number(data.confirmations) || 0, valid: false, error: "Invalid transfer amount" };
+  }
+
+  return { amount: value, confirmations: Number(data.confirmations) || 0, valid: true };
+}
+
+interface SolanaTokenBalance {
+  accountIndex: number;
+  mint: string;
+  owner?: string;
+  uiTokenAmount?: {
+    amount?: string;
+    decimals?: number;
+  };
 }
 
 export async function validateSolanaTx(
   config: BidConfig,
   address: string,
   signature: string,
-): Promise<{ amount: string; confirmations: number; valid: boolean; error?: string }> {
+): Promise<TxValidationResult> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (config.SOLANA_RPC_TOKEN) {
     headers["Authorization"] = `Bearer ${config.SOLANA_RPC_TOKEN}`;
@@ -264,38 +340,64 @@ export async function validateSolanaTx(
   });
 
   if (!txResponse.ok) {
-    return { amount: "0", confirmations: 0, valid: false, error: "RPC error" };
+    return { amount: "0", confirmations: 0, valid: false, retryable: true, error: "RPC error" };
   }
 
   const txData = await txResponse.json();
-  if (txData.error || !txData.result) {
-    return { amount: "0", confirmations: 0, valid: false, error: "Transaction not found" };
+  if (txData.error) {
+    return { amount: "0", confirmations: 0, valid: false, retryable: true, error: "RPC error" };
+  }
+  if (!txData.result) {
+    // Transaction may still be confirming/finalizing
+    return { amount: "0", confirmations: 0, valid: true, retryable: true };
   }
 
-  const heightResponse = await fetch(config.SOLANA_RPC_URL, {
+  if (txData.result.meta?.err !== null && txData.result.meta?.err !== undefined) {
+    return { amount: "0", confirmations: 0, valid: false, error: "Transaction execution failed on-chain" };
+  }
+
+  const slotResponse = await fetch(config.SOLANA_RPC_URL, {
     method: "POST",
     headers,
-    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "getBlockHeight" }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "getSlot", params: [{ commitment: "finalized" }] }),
+    signal: AbortSignal.timeout(10000),
   });
 
-  const heightData = await heightResponse.json();
-  const currentHeight = heightData.result || 0;
-  const txSlot = txData.result.slot || 0;
-  const confirmations = Math.max(0, currentHeight - txSlot);
-
-  const postBalances = txData.result.meta?.postTokenBalances || [];
-  const usdcMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-  const usdcBalance = postBalances.find(
-    (b: { mint: string; owner: string }) =>
-      b.mint === usdcMint && b.owner.toLowerCase() === address.toLowerCase()
-  );
-
-  if (!usdcBalance) {
-    return { amount: "0", confirmations, valid: false, error: "No USDC transfer to recipient" };
+  if (!slotResponse.ok) {
+    return { amount: "0", confirmations: 0, valid: false, retryable: true, error: "RPC slot query failed" };
   }
 
-  const amount = usdcBalance.uiAmount ? String(Math.floor(usdcBalance.uiAmount * 1_000_000)) : "0";
-  return { amount, confirmations, valid: true };
+  const slotData = await slotResponse.json();
+  const currentSlot = Number(slotData.result) || 0;
+  const txSlot = Number(txData.result.slot) || 0;
+  const confirmations = currentSlot >= txSlot && txSlot > 0 ? currentSlot - txSlot + 1 : 0;
+
+  const preBalances: SolanaTokenBalance[] = txData.result.meta?.preTokenBalances || [];
+  const postBalances: SolanaTokenBalance[] = txData.result.meta?.postTokenBalances || [];
+
+  const preByIndex = new Map<number, bigint>();
+  for (const b of preBalances) {
+    if (b.mint === SOLANA_USDC_MINT && b.owner === address && b.uiTokenAmount?.amount && /^\d+$/.test(b.uiTokenAmount.amount)) {
+      preByIndex.set(b.accountIndex, BigInt(b.uiTokenAmount.amount));
+    }
+  }
+
+  let delta = 0n;
+  for (const b of postBalances) {
+    if (b.mint === SOLANA_USDC_MINT && b.owner === address && b.uiTokenAmount?.amount && /^\d+$/.test(b.uiTokenAmount.amount)) {
+      const postAmt = BigInt(b.uiTokenAmount.amount);
+      const preAmt = preByIndex.get(b.accountIndex) ?? 0n;
+      if (postAmt > preAmt) {
+        delta += postAmt - preAmt;
+      }
+    }
+  }
+
+  if (delta <= 0n) {
+    return { amount: "0", confirmations, valid: false, error: "No positive USDC transfer to deposit address" };
+  }
+
+  return { amount: delta.toString(), confirmations, valid: true };
 }
 
 export async function validateBitcoinTx(
@@ -303,35 +405,51 @@ export async function validateBitcoinTx(
   address: string,
   txHash: string,
   btcPriceUsd: number,
-): Promise<{ amount: string; amountUsd: number; confirmations: number; valid: boolean; error?: string }> {
-  const txUrl = `${config.BITCOIN_EXPLORER_URL}/tx/${txHash}`;
+): Promise<TxValidationResult> {
+  if (!Number.isFinite(btcPriceUsd) || btcPriceUsd <= 0) {
+    return { amount: "0", amountUsd: 0, confirmations: 0, valid: false, retryable: true, error: "BTC price unavailable" };
+  }
+
+  const txUrl = `${config.BITCOIN_EXPLORER_URL}/tx/${encodeURIComponent(txHash)}`;
   const txResponse = await fetch(txUrl, { signal: AbortSignal.timeout(10000) });
 
+  if (txResponse.status === 404) {
+    return { amount: "0", amountUsd: 0, confirmations: 0, valid: true, retryable: true };
+  }
   if (!txResponse.ok) {
-    return { amount: "0", amountUsd: 0, confirmations: 0, valid: false, error: "Transaction not found" };
+    return { amount: "0", amountUsd: 0, confirmations: 0, valid: false, retryable: true, error: "Bitcoin explorer API error" };
   }
 
   const txData = await txResponse.json();
 
-  if (!txData.status?.confirmed) {
-    return { amount: "0", amountUsd: 0, confirmations: 0, valid: false, error: "Not confirmed" };
+  const matchingOutputs = Array.isArray(txData.vout)
+    ? txData.vout.filter((o: { scriptpubkey_address?: string; value?: number }) => o.scriptpubkey_address === address && typeof o.value === "number" && o.value > 0)
+    : [];
+
+  if (matchingOutputs.length === 0) {
+    return { amount: "0", amountUsd: 0, confirmations: 0, valid: false, error: "No payment to deposit address" };
   }
 
-  const tipResponse = await fetch(`${config.BITCOIN_EXPLORER_URL}/blocks/tip/height`);
-  const tipHeight = await tipResponse.json();
-  const confirmations = tipHeight - txData.status.block_height + 1;
-
-  const output = txData.vout?.find((o: { scriptpubkey_address: string }) =>
-    o.scriptpubkey_address === address
-  );
-
-  if (!output) {
-    return { amount: "0", amountUsd: 0, confirmations, valid: false, error: "No payment to deposit address" };
-  }
-
-  const satoshis = output.value || 0;
+  const satoshis = matchingOutputs.reduce((sum: number, o: { value: number }) => sum + o.value, 0);
   const btc = satoshis / 100_000_000;
   const amountUsd = btc * btcPriceUsd;
+
+  if (!txData.status?.confirmed) {
+    return { amount: String(satoshis), amountUsd, confirmations: 0, valid: true, retryable: true };
+  }
+
+  const tipResponse = await fetch(`${config.BITCOIN_EXPLORER_URL}/blocks/tip/height`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!tipResponse.ok) {
+    return { amount: String(satoshis), amountUsd, confirmations: 0, valid: false, retryable: true, error: "Bitcoin tip height unavailable" };
+  }
+  const tipHeight = Number(await tipResponse.json());
+  const blockHeight = Number(txData.status.block_height);
+  if (!Number.isFinite(tipHeight) || !Number.isFinite(blockHeight)) {
+    return { amount: String(satoshis), amountUsd, confirmations: 0, valid: false, retryable: true, error: "Invalid block height" };
+  }
+  const confirmations = Math.max(0, tipHeight - blockHeight + 1);
 
   return { amount: String(satoshis), amountUsd, confirmations, valid: true };
 }

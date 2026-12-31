@@ -156,6 +156,8 @@ export function SymbolChartCanvas({
         height={height}
         viewBox={`0 0 ${width} ${height}`}
         className="t-sym-chart__svg"
+        role="img"
+        aria-label={`${currency} ${range} price chart`}
         onPointerMove={(e) => handlePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
         onPointerDown={(e) => handlePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
       >

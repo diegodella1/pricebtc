@@ -78,7 +78,11 @@ export function webhookServer({ secret, queue, repository = "diegodella1/pricebt
       let size = 0;
       for await (const chunk of request) {
         size += chunk.length;
-        if (size > 2 * 1024 * 1024) return reply(413, "Payload too large");
+        if (size > 2 * 1024 * 1024) {
+          reply(413, "Payload too large");
+          request.destroy();
+          return;
+        }
         chunks.push(chunk);
       }
       const body = Buffer.concat(chunks);
@@ -114,8 +118,18 @@ function runJob(directory, job) {
     });
     closeSync(output);
     console.log(`Deployment started: ${job.sha}; log=${log}`);
-    child.once("error", reject);
+    const timeout = setTimeout(() => {
+      console.error(`Deployment timed out after 30m: ${job.sha}; killing child`);
+      child.kill("SIGTERM");
+      setTimeout(() => child.kill("SIGKILL"), 10_000).unref();
+    }, 30 * 60 * 1000);
+    timeout.unref();
+    child.once("error", (err) => {
+      clearTimeout(timeout);
+      reject(err);
+    });
     child.once("exit", (code, signal) => {
+      clearTimeout(timeout);
       const status = code === 0 ? "succeeded" : "failed";
       console.log(`Deployment ${status}: ${job.sha}; code=${code}; signal=${signal}`);
       resolve({ status, code, signal, log });

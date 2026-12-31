@@ -5,7 +5,7 @@ import { auditTick } from "./audit-worker.js";
 import { exportEvents } from "./analytics-export.js";
 
 installProcessErrorHandlers();
-const runtime = createBidRuntime();
+const runtime = createBidRuntime(undefined, { startBackgroundWorkers: false });
 if (!runtime) throw new Error("Worker requires DATABASE_URL");
 const { service, pool, stop } = runtime;
 let stopped = false;

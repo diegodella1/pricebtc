@@ -34,6 +34,8 @@ export class PriceAggregator {
   private snapshot: AggregatorSnapshot | null = null;
   private state: FeedState = "stopped";
   private lastHealthyAt = 0;
+  private staleHoldTimer: NodeJS.Timeout | null = null;
+  private unsubscribers: Array<() => void> = [];
 
   constructor(options: PriceAggregatorOptions) {
     this.feeds = options.feeds;
@@ -47,14 +49,20 @@ export class PriceAggregator {
     this.setState("connecting");
 
     for (const feed of this.feeds) {
-      feed.onPrice(() => this.recompute());
-      feed.onStatus(() => this.recompute());
+      this.unsubscribers.push(feed.onPrice(() => this.recompute()));
+      this.unsubscribers.push(feed.onStatus(() => this.recompute()));
     }
 
     await Promise.all(this.feeds.map((feed) => feed.start()));
   }
 
   stop(): void {
+    if (this.staleHoldTimer) {
+      clearTimeout(this.staleHoldTimer);
+      this.staleHoldTimer = null;
+    }
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
+    this.unsubscribers = [];
     for (const feed of this.feeds) {
       feed.stop();
     }
@@ -93,23 +101,39 @@ export class PriceAggregator {
 
     if (healthyCount === 0) {
       const now = this.now();
-      const shouldHold = this.lastHealthyAt > 0 && now - this.lastHealthyAt <= STALE_HOLD_MS;
+      const remainingHoldMs = this.lastHealthyAt > 0 ? STALE_HOLD_MS - (now - this.lastHealthyAt) : 0;
 
-      if (!shouldHold) {
+      if (remainingHoldMs <= 0) {
+        if (this.staleHoldTimer) {
+          clearTimeout(this.staleHoldTimer);
+          this.staleHoldTimer = null;
+        }
         this.snapshot = null;
         this.setState("degraded");
         return;
       }
+
+      if (!this.staleHoldTimer) {
+        this.staleHoldTimer = setTimeout(() => {
+          this.staleHoldTimer = null;
+          this.recompute();
+        }, remainingHoldMs + 50);
+        this.staleHoldTimer.unref?.();
+      }
       return;
     }
 
+    if (this.staleHoldTimer) {
+      clearTimeout(this.staleHoldTimer);
+      this.staleHoldTimer = null;
+    }
     this.lastHealthyAt = this.now();
 
     if (healthyCount === 1) {
-      const singleVenue = venueSnapshots[0];
+      const singleVenue = venueSnapshots[0]!;
       this.snapshot = this.createSingleVenueFallback(singleVenue.snapshot);
-      this.setState(singleVenue.feed.getState() === "live" ? "degraded" : "degraded");
-      this.events.emit("price", this.getSnapshot());
+      this.setState("degraded");
+      this.events.emit("price", this.getSnapshot()!);
       return;
     }
 
@@ -118,13 +142,13 @@ export class PriceAggregator {
 
     if (!vwapResult) {
       if (filtered.healthy.length === 1) {
-        this.snapshot = this.createSingleVenueFallback(filtered.healthy[0].snapshot, filtered.outliers);
+        this.snapshot = this.createSingleVenueFallback(filtered.healthy[0]!.snapshot, filtered.outliers);
         this.setState("degraded");
+        this.events.emit("price", this.getSnapshot()!);
       } else {
         this.snapshot = null;
         this.setState("degraded");
       }
-      this.events.emit("price", this.getSnapshot());
       return;
     }
 
@@ -263,6 +287,18 @@ export class PriceAggregator {
           outliers.push({ snapshot });
         }
       }
+    }
+
+    // With exactly 2 venues, if they diverge >4% both exceed the 2% threshold from the midpoint.
+    // Prefer the primary USD spot reference venue (Coinbase) as single-venue fallback instead of 503 outage.
+    if (healthy.length === 0 && snapshots.length === 2) {
+      const preferred =
+        snapshots.find((s) => s.venueId === "coinbase") ?? snapshots[0]!;
+      const other = snapshots.find((s) => s !== preferred);
+      return {
+        healthy: [{ snapshot: preferred, weight: this.calculateWeight(preferred) }],
+        outliers: other ? [{ snapshot: other }] : [],
+      };
     }
 
     return { healthy, outliers };

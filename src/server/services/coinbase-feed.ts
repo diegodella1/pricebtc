@@ -32,6 +32,7 @@ export class CoinbaseFeed extends BaseVenueFeed {
         pair: this.pair,
         price: marketSnapshot.priceUsd,
         volume24h: marketSnapshot.volume24h,
+        quote: "USD",
         timestamp: marketSnapshot.marketTimestamp,
         receivedAt: marketSnapshot.receivedAt,
       };
@@ -48,6 +49,10 @@ export class CoinbaseFeed extends BaseVenueFeed {
             : "stopped";
       this.setState(venueState);
     });
+  }
+
+  getMarketSnapshot() {
+    return this.marketService.getSnapshot();
   }
 
   async start(): Promise<void> {

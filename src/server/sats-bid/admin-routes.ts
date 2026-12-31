@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import argon2 from "argon2";
 import { z } from "zod";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -40,21 +40,35 @@ export function registerAdminRoutes(
   const prefix = "/api/sats-bid";
   const config = service.config;
   const adminCookie = "pricebtc_admin";
+  const adminCookieOptions = {
+    ...cookieOptions,
+    path: prefix,
+    sameSite: "strict" as const,
+  };
+  // Precomputed Argon2id dummy hash so invalid-email attempts take constant time
+  const dummyHashPromise = argon2.hash(randomBytes(16).toString("hex"));
+
+  function constantTimeEmailMatch(provided: string, configured: string): boolean {
+    const a = createHash("sha256").update(provided.trim().toLowerCase()).digest();
+    const b = createHash("sha256").update(configured.trim().toLowerCase()).digest();
+    return timingSafeEqual(a, b);
+  }
+
   app.post(`${prefix}/admin/login`, async (request, reply) => {
     const body = z
       .object({ email: z.string().max(200), password: z.string().max(1024) })
       .parse(request.body);
+    await quota(`login-ip:${request.ip}`, 20, 900, reply);
     await quota(
       `login:${request.ip}:${body.email.toLowerCase()}`,
       5,
       900,
       reply,
     );
-    if (
-      !config.ADMIN_PASSWORD_HASH ||
-      body.email.toLowerCase() !== config.ADMIN_EMAIL.toLowerCase() ||
-      !(await argon2.verify(config.ADMIN_PASSWORD_HASH, body.password))
-    )
+    const configuredHash = config.ADMIN_PASSWORD_HASH || (await dummyHashPromise);
+    const passwordOk = await argon2.verify(configuredHash, body.password).catch(() => false);
+    const emailOk = Boolean(config.ADMIN_EMAIL) && constantTimeEmailMatch(body.email, config.ADMIN_EMAIL);
+    if (!config.ADMIN_PASSWORD_HASH || !emailOk || !passwordOk)
       throw new BidError("UNAUTHORIZED", "Invalid email or password.", 401);
     const token = randomBytes(32).toString("base64url");
     await service.pool.query(
@@ -66,7 +80,7 @@ export function registerAdminRoutes(
         new Date(service.clock().getTime() + 28800000),
       ],
     );
-    reply.setCookie(adminCookie, token, { ...cookieOptions, maxAge: 28800 });
+    reply.setCookie(adminCookie, token, { ...adminCookieOptions, maxAge: 28800 });
     return { authenticated: true };
   });
   app.post(`${prefix}/admin/logout`, async (request, reply) => {
@@ -74,7 +88,7 @@ export function registerAdminRoutes(
       "UPDATE admin_sessions SET revoked_at=$2 WHERE token_hash=$1",
       [hash(request.cookies[adminCookie] ?? ""), service.clock()],
     );
-    reply.clearCookie(adminCookie, cookieOptions);
+    reply.clearCookie(adminCookie, adminCookieOptions);
     return { authenticated: false };
   });
   for (const name of [
@@ -140,12 +154,14 @@ export function registerAdminRoutes(
       }
       if (name !== "incidents") {
         filter(name === "rounds" ? "date" : "created_at", filters.from, ">=");
-        if (filters.to)
+        if (filters.to) {
+          const nextDay = new Date(new Date(`${filters.to}T00:00:00Z`).getTime() + 86400000);
           filter(
             name === "rounds" ? "date" : "created_at",
-            new Date(new Date(filters.to).getTime() + 86400000),
+            name === "rounds" ? nextDay.toISOString().slice(0, 10) : nextDay,
             "<",
           );
+        }
       }
       const rows = (
         await service.pool.query(
@@ -320,14 +336,18 @@ export function registerAdminRoutes(
       const p = (
         await sql.query("SELECT * FROM payments WHERE id=$1 FOR UPDATE", [id])
       ).rows[0];
-      if (!p || p.credit_status !== "review" || p.creation_status !== "ready")
+      if (
+        !p ||
+        (p.credit_status !== "review" && p.creation_status !== "creation_unknown") ||
+        (p.creation_status !== "ready" && p.creation_status !== "creation_unknown")
+      )
         throw new BidError(
           "INVALID_RESOLUTION",
-          "Only verified review cases can be excluded.",
+          "Only verified review or creation_unknown cases can be excluded.",
           409,
         );
       await sql.query(
-        "UPDATE payments SET credit_status='excluded',resolved_at=$2,resolution_reason=$3 WHERE id=$1",
+        "UPDATE payments SET credit_status='excluded', creation_status=CASE WHEN creation_status='creation_unknown' THEN 'failed' ELSE creation_status END, resolved_at=$2, resolution_reason=$3 WHERE id=$1",
         [id, service.clock(), reason],
       );
       await service.audit(
@@ -434,8 +454,9 @@ export function registerAdminRoutes(
   });
   app.post(`${prefix}/admin/reconcile`, async (request) => {
     const body = z.object({ from: day, to: day }).parse(request.body);
-    const since = new Date(body.from);
-    const until = new Date(`${body.to}T23:59:59Z`);
+    const actor = await admin(request);
+    const since = new Date(`${body.from}T00:00:00.000Z`);
+    const until = new Date(`${body.to}T23:59:59.999Z`);
     if (until < since || until.getTime() - since.getTime() > 31 * 86400000)
       throw new BidError(
         "INVALID_INTERVAL",
@@ -443,7 +464,7 @@ export function registerAdminRoutes(
       );
     await service.pool.query(
       "INSERT INTO verification_requests(payment_id,requested_by) SELECT id,$3 FROM payments WHERE created_at BETWEEN $1 AND $2 ON CONFLICT(payment_id) DO UPDATE SET created_at=now(),requested_by=excluded.requested_by",
-      [since, until, await admin(request)],
+      [since, until, actor],
     );
     await service.pool.query(
       "UPDATE payments SET next_retry_at=$3,retry_count=0 WHERE created_at BETWEEN $1 AND $2",
@@ -452,6 +473,16 @@ export function registerAdminRoutes(
     await service.pool.query(
       "INSERT INTO operational_settings(key,value) VALUES('audit_cursor',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       [{ since, until, offset: 0, next_at: 0 }],
+    );
+    await service.audit(
+      service.pool,
+      actor,
+      "reconcile_range",
+      "payments",
+      `${body.from}:${body.to}`,
+      "Operator queued manual reconciliation",
+      null,
+      { from: body.from, to: body.to },
     );
     return { queued: true };
   });

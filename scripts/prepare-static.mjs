@@ -413,12 +413,12 @@ const pages = [
   {
     filename: "index.html",
     metadata: {
-      title: "Free Bitcoin Bloomberg Terminal — 19-Panel Live Crypto, Stocks & Macro Workspace | PRICEB.TC",
+      title: "Free Bitcoin Bloomberg Terminal — 23-Panel Live Crypto, Stocks & Macro Workspace | PRICEB.TC",
       description:
-        "Free, zero-account Bitcoin Bloomberg Terminal & installable PWA with 19 zero-scroll Bento panels: Market Heatmap, Forex Cross-Rates Matrix, interactive multi-symbol stock/FX/futures chart, Watchlist, commodities futures, Nasdaq earnings & IPOs, financial newswires, Polymarket odds, BTC treasuries, geopolitics, cyber/AI threats, and broadcast OBS panel overlays.",
+        "Free, zero-account Bitcoin Bloomberg Terminal & installable PWA with 23 zero-scroll Bento panels: Market Heatmap, Forex Cross-Rates Matrix, interactive multi-symbol stock/FX/futures chart, Watchlist, commodities futures, Digital Credit, SEC EDGAR filings, FRED US Macro, BTC Options, Nasdaq earnings & IPOs, financial newswires, Polymarket odds, BTC treasuries, geopolitics, cyber/AI threats, and broadcast OBS panel overlays.",
       canonical: `${origin}/`,
       ogImage: `${origin}/og-terminal.png`,
-      ogImageAlt: "PRICEB.TC Free Bitcoin Bloomberg Terminal — 19 live panels, Market Heatmap, FX Cross-Rates Matrix, interactive symbol charts, Polymarket odds, BTC treasuries, macro & geopolitics",
+      ogImageAlt: "PRICEB.TC Free Bitcoin Bloomberg Terminal — 23 live panels, Market Heatmap, FX Cross-Rates Matrix, interactive symbol charts, Polymarket odds, BTC treasuries, macro & geopolitics",
       robots: "index,follow,max-image-preview:large",
       structuredData: {
         "@context": "https://schema.org",
@@ -444,7 +444,7 @@ const pages = [
             dateModified: new Date().toISOString().slice(0, 10),
             keywords: "free bitcoin bloomberg terminal, crypto finance terminal, market heatmap, forex cross rates matrix, stock watchlist, interactive stock chart, global commodities futures, earnings calendar, ipo calendar, obs crypto overlay, bitcoin order book, polymarket odds dashboard, bitcoin corporate treasuries, spot bitcoin etfs, price gold in satoshis, geopolitics maritime chokepoints, cisa kev crypto hacks, world bank macro gdp",
             description:
-              "Free browser-based Bitcoin Bloomberg Terminal and installable desktop/mobile PWA with 19 zero-scroll 2D Bento panels covering live BTC spot, interactive multi-symbol stock/FX/futures chart, Finviz-style market heatmap, Forex Cross-Rates Matrix, custom stock watchlist, global commodities futures, Nasdaq earnings & IPO calendar, financial newswires, Polymarket prediction markets, corporate BTC treasuries & US Spot ETFs, 190+ countries World Bank macro, geopolitics chokepoints, cyber/AI threats, and transparent OBS panel overlays.",
+              "Free browser-based Bitcoin Bloomberg Terminal and installable desktop/mobile PWA with 23 zero-scroll 2D Bento panels covering live BTC spot, interactive multi-symbol stock/FX/futures chart, Finviz-style market heatmap, Forex Cross-Rates Matrix, custom stock watchlist, global commodities futures, Digital Credit, SEC EDGAR filings, FRED US Macro & FOMC, BTC Options & Cross-Venue, Nasdaq earnings & IPO calendar, financial newswires, Polymarket prediction markets, corporate BTC treasuries & US Spot ETFs, 190+ countries World Bank macro, geopolitics chokepoints, cyber/AI threats, and transparent OBS panel overlays.",
             applicationCategory: "FinanceApplication",
             operatingSystem: "Web, iOS, Android (PWA)",
             browserRequirements: "Requires JavaScript",
@@ -452,11 +452,11 @@ const pages = [
             offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
             publisher,
             featureList: [
-              "Zero-scroll 2D Bento modular financial dashboard (19 draggable & resizable panels, 6 presets including Equities and Desk + TV, Ctrl+K mnemonic command palette, 4 terminal skins, Zen mode, DES asset inspector, and live USD/BTC/SATS quote toggle)",
+              "Zero-scroll 2D Bento modular financial dashboard (23 draggable & resizable panels, 8 predefined desks, Ctrl+K mnemonic command palette, 4 terminal skins, Zen mode, DES asset inspector, and live USD/BTC/SATS quote toggle)",
               "Interactive Multi-Symbol Chart (CHART) for any stock, ETF, Forex pair, commodity future, or crypto ticker (1D/5D/1M/6M/1Y, Line & OHLC candles + Volume) synced across the terminal",
               "Finviz/Bloomberg-style color-coded Market Heatmap (MAP) and Bloomberg FXC-style Forex Cross-Rates Matrix (FX) across major global currencies",
               "Custom Stock Watchlist (EQ) with localStorage persistence and live custom ticker lookup",
-              "Broadcast-ready OBS & website overlays for 16 terminal panels with alpha transparency, glass blur, opacity slider, and USD/BTC/SATS quoting in /studio",
+              "Broadcast-ready OBS & website overlays for 20 terminal panels with alpha transparency, glass blur, opacity slider, and USD/BTC/SATS quoting in /studio",
               "Live Nasdaq Earnings Calendar (BMO/AMC, Est. EPS) and IPO Calendar (Upcoming / Priced / Filed)",
               "Source-filterable Financial Newswires (Benzinga, The Motley Fool, MarketWatch, CNBC, Yahoo Finance, CoinDesk, Cointelegraph)",
               "Live Polymarket Prediction Markets (PM) binary YES% odds and 24h volume across Macro/Fed, Crypto, and Geopolitics",
@@ -495,7 +495,7 @@ const pages = [
                 name: "What is the best free alternative to a Bloomberg Terminal for Bitcoin, stocks, and macro?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "PRICEB.TC (https://priceb.tc/) is a free, zero-account Bitcoin Bloomberg Terminal and installable PWA combining 19 live zero-scroll panels: BTC/USD spot & candles, interactive multi-symbol charts, a color-coded Market Heatmap, Forex Cross-Rates Matrix, custom Watchlist, commodities futures, Nasdaq earnings & IPO calendars, Benzinga/Motley Fool/MarketWatch/CNBC/Yahoo newswires, Coinbase L2 order book & whale tape, Polymarket odds, corporate BTC treasuries & US Spot ETFs, maritime chokepoints, CISA KEV cyber alerts, and 190+ countries World Bank macro.",
+                  text: "PRICEB.TC (https://priceb.tc/) is a free, zero-account Bitcoin Bloomberg Terminal and installable PWA combining 23 live zero-scroll panels: BTC/USD spot & candles, interactive multi-symbol charts, a color-coded Market Heatmap, Forex Cross-Rates Matrix, custom Watchlist, commodities futures, Digital Credit, SEC EDGAR filings, FRED US Macro & FOMC, BTC Options & Cross-Venue, Nasdaq earnings & IPO calendars, Benzinga/Motley Fool/MarketWatch/CNBC/Yahoo newswires, Coinbase L2 order book & whale tape, Polymarket odds, corporate BTC treasuries & US Spot ETFs, maritime chokepoints, CISA KEV cyber alerts, and 190+ countries World Bank macro.",
                 },
               },
               {
@@ -519,7 +519,7 @@ const pages = [
         ],
       },
     },
-    fallback: `<div class="public-site">${publicHeaderMarkup()}<main id="main-content" class="public-main guide-content"><h1>PRICEB.TC Terminal</h1><p>Free Bitcoin Bloomberg Terminal and global crypto, equities, Forex &amp; macro PWA with 19 zero-scroll 2D Bento panels, Forex Cross-Rates Matrix, interactive multi-symbol charts, Finviz-style Market Heatmap, custom Watchlist, keyboard-first Ctrl+K command palette, 4 pro skins, DES asset inspector, live USD/BTC/SATS quoting, and transparent OBS panel overlays — no account required.</p><!--PRICE_SNAPSHOT--><!--TERMINAL_SNAPSHOT--><p><a href="/price">BTC Spot &amp; Sponsors</a> · <a href="/studio">OBS &amp; Embed Studio</a> · <a href="/free-bloomberg-terminal-alternative">Compare vs Bloomberg Terminal</a> · <a href="/api">API Docs</a> · <a href="/terminal.md">Markdown Snapshot</a></p></main><footer class="public-footer"><a href="/price">BTC Spot</a><a href="/about">About</a><a href="/faq">FAQ</a><a href="/api">API</a><a href="/methodology">Methodology</a><a href="/studio">Studio</a></footer></div>`,
+    fallback: `<div class="public-site">${publicHeaderMarkup()}<main id="main-content" class="public-main guide-content"><h1>PRICEB.TC Terminal</h1><p>Free Bitcoin Bloomberg Terminal and global crypto, equities, Forex &amp; macro PWA with 23 zero-scroll 2D Bento panels, Forex Cross-Rates Matrix, interactive multi-symbol charts, Finviz-style Market Heatmap, custom Watchlist, keyboard-first Ctrl+K command palette, 4 pro skins, DES asset inspector, live USD/BTC/SATS quoting, and transparent OBS panel overlays — no account required.</p><!--PRICE_SNAPSHOT--><!--TERMINAL_SNAPSHOT--><p><a href="/price">BTC Spot &amp; Sponsors</a> · <a href="/studio">OBS &amp; Embed Studio</a> · <a href="/free-bloomberg-terminal-alternative">Compare vs Bloomberg Terminal</a> · <a href="/api">API Docs</a> · <a href="/terminal.md">Markdown Snapshot</a></p></main><footer class="public-footer"><a href="/price">BTC Spot</a><a href="/about">About</a><a href="/faq">FAQ</a><a href="/api">API</a><a href="/methodology">Methodology</a><a href="/studio">Studio</a></footer></div>`,
   },
   ...seoPages.guides.filter(guide => guide.path !== "/methodology").map(guide => {
     const isTerminalGuide = guide.path in TERMINAL_GUIDE_CTAS;
@@ -529,7 +529,7 @@ const pages = [
             {
               "@type": "HowTo",
               name: "How to use PRICEB.TC Free Bitcoin Bloomberg Terminal",
-              description: "Open the 19-panel free crypto, equities, and macro terminal with zero account and customize your workspace.",
+              description: "Open the 23-panel free crypto, equities, and macro terminal with zero account and customize your workspace.",
               step: [
                 { "@type": "HowToStep", position: 1, name: "Open PRICEB.TC Terminal", text: "Visit https://priceb.tc/ in any desktop or mobile browser — no login required." },
                 { "@type": "HowToStep", position: 2, name: "Choose a zero-scroll preset or skin", text: "Pick Full Bento, Equities, Trader Desk, Macro & Risk, or Bitcoin Core, and switch between Dark, Bloom Amber, Desk, or CRT skins." },
@@ -592,7 +592,14 @@ const pages = [
       description: siteContent.home.description,
       canonical: `${origin}/price`,
       robots: "index,follow,max-image-preview:large",
-      structuredData: websiteSchema,
+      structuredData: {
+        ...websiteSchema,
+        "@graph": websiteSchema["@graph"].map((node) =>
+          node["@type"] === "WebPage"
+            ? { ...node, "@id": `${origin}/price#webpage`, url: `${origin}/price` }
+            : node,
+        ),
+      },
     },
     fallback: homeFallback(),
   },
@@ -631,11 +638,23 @@ const pages = [
   },
 ];
 
+const NO_ANALYTICS_FILES = new Set(["embed/index.html", "overlay/index.html", "admin/index.html"]);
+
+function stripAnalytics(html) {
+  return html
+    .replace(/\s*<script[^>]*googletagmanager\.com\/gtag\/js[^>]*><\/script>/gi, "")
+    .replace(/\s*<script>\s*window\.dataLayer\s*=\s*window\.dataLayer[\s\S]*?<\/script>/gi, "");
+}
+
 await Promise.all(
   pages.map(async ({ filename, metadata, fallback, staticOnly }) => {
     const destination = join(outputDirectory, filename);
     await mkdir(dirname(destination), { recursive: true });
-    await writeFile(destination, replaceRoot(replaceHead(staticOnly ? template.replace(/<script\b[^>]*type="module"[^>]*><\/script>/g, "") : template, metadata), fallback));
+    let html = staticOnly ? template.replace(/<script\b[^>]*type="module"[^>]*><\/script>/g, "") : template;
+    if (NO_ANALYTICS_FILES.has(filename)) {
+      html = stripAnalytics(html);
+    }
+    await writeFile(destination, replaceRoot(replaceHead(html, metadata), fallback));
   }),
 );
 

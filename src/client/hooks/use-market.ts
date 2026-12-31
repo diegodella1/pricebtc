@@ -24,16 +24,23 @@ function priceForCurrency(currency: string): PricePayload | null {
   return { ...bootstrapPrice, status: Date.now() - Date.parse(bootstrapPrice.receivedAt) > 15_000 ? "stale" : bootstrapPrice.status };
 }
 
-export function useLivePrice(currency: string): {
+export function useLivePrice(currency: string, enabled = true): {
   price: PricePayload | null;
   connectionState: ClientConnectionState;
   error: string | null;
 } {
-  const [price, setPrice] = useState<PricePayload | null>(() => priceForCurrency(currency));
+  const [price, setPrice] = useState<PricePayload | null>(() => (enabled ? priceForCurrency(currency) : null));
   const [connectionState, setConnectionState] = useState<ClientConnectionState>("connecting");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      setPrice(null);
+      setConnectionState("stopped");
+      setError(null);
+      return;
+    }
+
     const controller = new AbortController();
     let active = true;
     setPrice(priceForCurrency(currency));
@@ -69,7 +76,7 @@ export function useLivePrice(currency: string): {
       controller.abort();
       unsubscribe();
     };
-  }, [currency]);
+  }, [currency, enabled]);
 
   return { price, connectionState, error };
 }
@@ -126,14 +133,18 @@ export function useCurrencies(): { currencies: CurrencyInfo[]; loading: boolean 
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void getCurrencies(controller.signal)
-      .then(setCurrencies)
+    let active = true;
+    void getCurrencies()
+      .then((list) => {
+        if (active) setCurrencies(list);
+      })
       .catch(() => undefined)
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (active) setLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, []);
 
   return { currencies, loading };

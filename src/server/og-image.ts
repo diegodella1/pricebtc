@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import type { HistoryPoint, PricePayload } from "../shared/contracts.js";
+import { escapeHtml } from "./seo.js";
 
 interface OgImageOptions {
   price: PricePayload | null;
@@ -83,17 +84,17 @@ export async function generateOgImage({ price, currency = "USD", history = [] }:
 
       <!-- Title -->
       <text x="82" y="205" font-family="monospace" font-size="20" font-weight="600" fill="${accentColor}" letter-spacing="2">
-        BTC / ${currency}
+        BTC / ${escapeHtml(currency)}
       </text>
 
       <!-- Price -->
       <text x="82" y="310" font-family="system-ui, -apple-system, sans-serif" font-size="84" font-weight="700" fill="${textColor}">
-        ${priceValue}
+        ${escapeHtml(priceValue)}
       </text>
 
       <!-- 24h Change -->
       <text x="82" y="388" font-family="system-ui, -apple-system, sans-serif" font-size="42" font-weight="700" fill="${changeColor}">
-        ${change24h}
+        ${escapeHtml(change24h)}
       </text>
       <text x="270" y="388" font-family="monospace" font-size="24" font-weight="500" fill="${mutedColor}">
         24H
@@ -108,7 +109,7 @@ export async function generateOgImage({ price, currency = "USD", history = [] }:
       <!-- Source Footer -->
       <line x1="82" y1="496" x2="1118" y2="496" stroke="rgba(244,246,251,0.08)" stroke-width="1"/>
       <text x="82" y="544" font-family="monospace" font-size="18" fill="${mutedColor}">
-        ${sourceLabel} · Free API &amp; OBS Overlays
+        ${escapeHtml(sourceLabel)} · Free API &amp; OBS Overlays
       </text>
       <text x="1118" y="544" font-family="monospace" font-size="18" fill="${accentColor}" text-anchor="end">
         priceb.tc

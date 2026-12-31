@@ -5,47 +5,77 @@ export function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-export function injectOgMeta(html: string, price: PricePayload | null, currency: string = "USD"): string {
+function formatMoney(value: number, currency: string, minDigits = 0, maxDigits = 2): string {
+  if (!Number.isFinite(value)) return "—";
+  try {
+    return value.toLocaleString("en-US", {
+      style: "currency",
+      currency,
+      minimumFractionDigits: minDigits,
+      maximumFractionDigits: maxDigits,
+    });
+  } catch {
+    return `${value.toLocaleString("en-US", { minimumFractionDigits: minDigits, maximumFractionDigits: maxDigits })} ${currency}`;
+  }
+}
+
+export function injectOgMeta(
+  html: string,
+  price: PricePayload | null,
+  currency: string = "USD",
+  mode: "spot" | "terminal" = "spot",
+): string {
   if (!price) return html;
 
-  const priceFormatted = Number(price.price).toLocaleString("en-US", {
-    style: "currency",
-    currency: currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
+  const priceNum = Number(price.price);
+  const priceFormatted = formatMoney(priceNum, currency, 0, 2);
   const change24h = price.change24h >= 0 ? `+${price.change24h.toFixed(2)}%` : `${price.change24h.toFixed(2)}%`;
-  
+
+  if (mode === "terminal") {
+    const title = `BTC ${priceFormatted} (${change24h}) — Free Bitcoin Bloomberg Terminal | PRICEB.TC`;
+    return html
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(title)}</title>`)
+      .replace(/<meta property="og:title" content="[^"]*"/, () => `<meta property="og:title" content="${escapeHtml(title)}"`)
+      .replace(/<meta name="twitter:title" content="[^"]*"/, () => `<meta name="twitter:title" content="${escapeHtml(title)}"`);
+  }
+
+  const venueName = price.method === "vwap" && !price.degraded ? "Coinbase + Binance Index" : "Coinbase";
   const title = `Bitcoin ${priceFormatted} ${change24h} (24h) | PRICEB.TC`;
-  const description = `Bitcoin (BTC) is trading at ${priceFormatted} on Coinbase, ${change24h} in the last 24 hours. Live market data updated ${price.status === "live" ? "now" : "recently"}.`;
-  
-  const priceDollars = Math.floor(Number(price.price));
-  const timestampBucket = Math.floor(new Date(price.marketTimestamp).getTime() / 1000 / 60) * 60;
-  const ogImageUrl = `https://priceb.tc/og-image.png?currency=${currency}&p=${priceDollars}&t=${timestampBucket}`;
+  const description = `Bitcoin (BTC) is trading at ${priceFormatted} on ${venueName}, ${change24h} in the last 24 hours. Live market data updated ${price.status === "live" ? "now" : "recently"}.`;
+
+  const priceDollars = Number.isFinite(priceNum) ? Math.floor(priceNum) : 0;
+  const parsedTime = new Date(price.marketTimestamp).getTime();
+  const timestampBucket = Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000 / 60) * 60 : 0;
+  const ogImageUrl = `https://priceb.tc/og-image.png?currency=${encodeURIComponent(currency)}&p=${priceDollars}&t=${timestampBucket}`;
 
   return html
-    .replace(/<meta property="og:title" content="[^"]*"/, `<meta property="og:title" content="${escapeHtml(title)}"`)
-    .replace(/<meta property="og:description" content="[^"]*"/, `<meta property="og:description" content="${escapeHtml(description)}"`)
-    .replace(/<meta property="og:image" content="[^"]*"/, `<meta property="og:image" content="${ogImageUrl}"`)
-    .replace(/<meta name="twitter:title" content="[^"]*"/, `<meta name="twitter:title" content="${escapeHtml(title)}"`)
-    .replace(/<meta name="twitter:description" content="[^"]*"/, `<meta name="twitter:description" content="${escapeHtml(description)}"`)
-    .replace(/<meta name="twitter:image" content="[^"]*"/, `<meta name="twitter:image" content="${ogImageUrl}"`)
-    .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`);
+    .replace(/<meta property="og:title" content="[^"]*"/, () => `<meta property="og:title" content="${escapeHtml(title)}"`)
+    .replace(/<meta property="og:description" content="[^"]*"/, () => `<meta property="og:description" content="${escapeHtml(description)}"`)
+    .replace(/<meta property="og:image" content="[^"]*"/, () => `<meta property="og:image" content="${ogImageUrl}"`)
+    .replace(/<meta name="twitter:title" content="[^"]*"/, () => `<meta name="twitter:title" content="${escapeHtml(title)}"`)
+    .replace(/<meta name="twitter:description" content="[^"]*"/, () => `<meta name="twitter:description" content="${escapeHtml(description)}"`)
+    .replace(/<meta name="twitter:image" content="[^"]*"/, () => `<meta name="twitter:image" content="${ogImageUrl}"`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(title)}</title>`);
 }
 
 /** A timestamped observation shared by visitors and crawlers, never a build-time quote. */
 export function renderPriceSnapshot(price: PricePayload | null): string {
   if (!price) return '<p role="status">Price unavailable. Waiting for market data.</p>';
-  const formatted = Number(price.price).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const currency = price.currency || "USD";
+  const formatted = escapeHtml(formatMoney(Number(price.price), currency, 2, 2));
   const serialized = escapeHtml(JSON.stringify(price));
-  const sats = Math.round(100_000_000 / Number(price.priceUsd)).toLocaleString("en-US");
+  const priceUsdNum = Number(price.priceUsd);
+  const sats =
+    Number.isFinite(priceUsdNum) && priceUsdNum > 0
+      ? Math.round(100_000_000 / priceUsdNum).toLocaleString("en-US")
+      : "—";
   const timestamp = escapeHtml(price.marketTimestamp);
   const status = price.status === "live" ? "Live" : "Stale";
-  
+
   // Format relative time for SSR
   const now = Date.now();
   const priceTime = new Date(price.marketTimestamp).getTime();
-  const seconds = Math.floor((now - priceTime) / 1000);
+  const seconds = Number.isFinite(priceTime) ? Math.floor((now - priceTime) / 1000) : 0;
   let relativeTime = "just now";
   if (seconds >= 60) {
     const minutes = Math.floor(seconds / 60);
@@ -58,13 +88,14 @@ export function renderPriceSnapshot(price: PricePayload | null): string {
   } else if (seconds > 0) {
     relativeTime = `${seconds}s ago`;
   }
-  
-  // Format KPIs
-  const high = price.high24h ? Number(price.high24h).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 }) : "—";
-  const low = price.low24h ? Number(price.low24h).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 }) : "—";
+
+  // Format KPIs using the active display currency
+  const high = price.high24h ? escapeHtml(formatMoney(Number(price.high24h), currency, 0, 2)) : "—";
+  const low = price.low24h ? escapeHtml(formatMoney(Number(price.low24h), currency, 0, 2)) : "—";
   const volume = price.volume24h ? `${Number(price.volume24h).toLocaleString("en-US", { maximumFractionDigits: 0 })} BTC` : "—";
-  
-  return `<div class="quote-label"><span>BTC / USD</span><span>Coinbase Exchange</span></div><p class="hero__price">${formatted}</p><div class="quote-context"><span>${price.change24h.toFixed(2)}% <small>24h</small></span><span>1 USD = <strong>${sats}</strong> sats</span></div><label class="currency-field" for="home-currency"><span class="currency-field__label">Display currency</span><span class="currency-field__control"><select id="home-currency" disabled><option>USD — US Dollar</option></select><span aria-hidden="true">⌄</span></span></label><div class="kpi-strip"><div class="kpi-item"><span class="kpi-label">High 24h</span><strong class="kpi-value">${high}</strong></div><div class="kpi-item"><span class="kpi-label">Low 24h</span><strong class="kpi-value">${low}</strong></div><div class="kpi-item"><span class="kpi-label">Volume 24h</span><strong class="kpi-value">${volume}</strong></div></div><p class="market-source"><span class="feed-state${price.status === "live" ? " is-live" : ""}"><i aria-hidden="true"></i>${status}</span> · Updated <span title="${timestamp}">${relativeTime}</span> · Coinbase BTC-USD</p><template id="initial-price" data-price="${serialized}"></template>`;
+  const safeCurrency = escapeHtml(currency);
+
+  return `<div class="quote-label"><span>BTC / ${safeCurrency}</span><span>Coinbase Exchange</span></div><p class="hero__price">${formatted}</p><div class="quote-context"><span>${price.change24h.toFixed(2)}% <small>24h</small></span><span>1 USD = <strong>${sats}</strong> sats</span></div><label class="currency-field" for="home-currency"><span class="currency-field__label">Display currency</span><span class="currency-field__control"><select id="home-currency" disabled><option>${safeCurrency}</option></select><span aria-hidden="true">⌄</span></span></label><div class="kpi-strip"><div class="kpi-item"><span class="kpi-label">High 24h</span><strong class="kpi-value">${high}</strong></div><div class="kpi-item"><span class="kpi-label">Low 24h</span><strong class="kpi-value">${low}</strong></div><div class="kpi-item"><span class="kpi-label">Volume 24h</span><strong class="kpi-value">${volume}</strong></div></div><p class="market-source"><span class="feed-state${price.status === "live" ? " is-live" : ""}"><i aria-hidden="true"></i>${status}</span> · Updated <span title="${timestamp}">${relativeTime}</span> · Coinbase BTC-USD</p><template id="initial-price" data-price="${serialized}"></template>`;
 }
 
 export function renderTerminalSnapshot(
@@ -73,12 +104,7 @@ export function renderTerminalSnapshot(
 ): string {
   const parts: string[] = [];
   if (price) {
-    const usd = Number(price.price).toLocaleString("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+    const usd = formatMoney(Number(price.priceUsd), "USD", 2, 2);
     const chg = `${price.change24h >= 0 ? "+" : ""}${price.change24h.toFixed(2)}%`;
     parts.push(`<li><strong>BTC/USD:</strong> ${escapeHtml(usd)} (${escapeHtml(chg)} 24h) · Updated ${escapeHtml(price.marketTimestamp)}</li>`);
   }

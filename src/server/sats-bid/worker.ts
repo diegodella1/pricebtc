@@ -21,6 +21,17 @@ export async function reconcilePayment(
         payment.created_at,
       );
       if (found.length !== 1) {
+        if (
+          found.length === 0 &&
+          payment.creation_status === "creation_unknown" &&
+          service.clock() > payment.requested_expires_at
+        ) {
+          await service.pool.query(
+            "UPDATE payments SET creation_status='failed', settlement_status='expired', review_reason='CREATION_NEVER_CONFIRMED', last_checked_at=$2 WHERE id=$1",
+            [payment.id, service.clock()],
+          );
+          return;
+        }
         for (const invoice of found)
           await service.pool.query(
             "INSERT INTO invoice_references(provider,store_id,invoice_id,bid_id,disposition) VALUES($1,$2,$3,$4,'duplicate') ON CONFLICT DO NOTHING",
@@ -112,15 +123,22 @@ export async function workerTick(service: BidService) {
             "UPDATE webhook_inbox SET attempt_count=attempt_count+1,next_retry_at=$2,error_code='VERIFICATION_DELAYED' WHERE id=$1",
             [event.id, new Date(now.getTime() + 60000)],
           );
-      } else
+      } else if (Number(event.attempt_count ?? 0) >= 9) {
+        await service.pool.query(
+          "UPDATE webhook_inbox SET attempt_count=attempt_count+1, processed_at=$2, error_code='UNLINKED_EXHAUSTED' WHERE id=$1",
+          [event.id, now],
+        );
+      } else {
+        const backoffMs = Math.min(3600000, 60000 * 2 ** Math.min(Number(event.attempt_count ?? 0), 6));
         await service.pool.query(
           "UPDATE webhook_inbox SET attempt_count=attempt_count+1,next_retry_at=$2,error_code='UNLINKED_INVOICE' WHERE id=$1",
-          [event.id, new Date(now.getTime() + 60000)],
+          [event.id, new Date(now.getTime() + backoffMs)],
         );
+      }
     }
     const pending = (
       await service.pool.query<Payment>(
-        "SELECT p.* FROM payments p LEFT JOIN verification_requests v ON v.payment_id=p.id WHERE p.next_retry_at<=$1 AND p.retry_count<10 AND (v.payment_id IS NOT NULL OR p.creation_status IN ('creating','creation_unknown') OR (p.credit_status NOT IN ('credited','excluded') AND p.created_at >= $2)) ORDER BY (v.payment_id IS NULL),p.next_retry_at,p.id LIMIT 25",
+        "SELECT p.* FROM payments p LEFT JOIN verification_requests v ON v.payment_id=p.id WHERE p.next_retry_at<=$1 AND p.retry_count<10 AND (v.payment_id IS NOT NULL OR p.creation_status IN ('creating','creation_unknown') OR (p.credit_status NOT IN ('credited','excluded') AND p.settlement_status NOT IN ('expired','invalid') AND p.created_at >= $2)) ORDER BY (v.payment_id IS NULL),p.next_retry_at,p.id LIMIT 25",
         [now, new Date(now.getTime() - 172800000)],
       )
     ).rows;

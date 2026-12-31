@@ -410,7 +410,7 @@ export function PriceHistoryPage() {
       <footer className="public-footer">
         <a href="/methodology">Methodology</a>
         <a href="/api">API</a>
-        <a href="/#market">Home</a>
+        <a href="/price#market">Home</a>
       </footer>
     </div>
   );
@@ -418,6 +418,10 @@ export function PriceHistoryPage() {
 
 function InteractiveDailyChart({ candles, currency }: { candles: DailyCandle[]; currency: string }) {
   const [cursor, setCursor] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCursor(null);
+  }, [candles.length]);
 
   const geometry = useMemo(() => {
     if (!candles.length) return null;
@@ -466,7 +470,7 @@ function InteractiveDailyChart({ candles, currency }: { candles: DailyCandle[]; 
   }
 
   const last = geometry.samples.length - 1;
-  const activeIdx = cursor ?? last;
+  const activeIdx = cursor !== null ? Math.min(cursor, last) : last;
   const active = geometry.samples[activeIdx]!;
   const leftPct = (active.x / geometry.width) * 100;
   const topPct = (active.y / geometry.height) * 100;

@@ -2,11 +2,11 @@
   --bid-ink: #171a16;
   --bid-paper: #f4f2e9;
   --bid-accent: #f7931a;
-  --bid-line: rgba(244, 246, 251, 0.10);
-  --bid-muted: #8b93a7;
-  --bid-white: #0d1017;
-  --bid-alert: #f43f5e;
-  --bid-link: #ffa733;
+  --bid-line: rgba(23, 26, 22, 0.16);
+  --bid-muted: #5b6270;
+  --bid-white: #ffffff;
+  --bid-alert: #d92d4a;
+  --bid-link: #b86200;
   --crypto-bg: #08090d;
   --crypto-surface: #0d1017;
   --crypto-surface-2: #131722;

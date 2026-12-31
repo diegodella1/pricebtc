@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatPrice } from "../lib/format.js";
 
 interface StoredAlert {
@@ -48,6 +48,29 @@ export function PriceAlertControl({ currentPrice, currency }: PriceAlertControlP
   const [alert, setAlert] = useState<StoredAlert | null>(() => loadAlert());
   const [draftTarget, setDraftTarget] = useState("");
   const [triggered, setTriggered] = useState<StoredAlert | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
 
   const activeForCurrency = alert && alert.currency === currency ? alert : null;
 
@@ -64,12 +87,17 @@ export function PriceAlertControl({ currentPrice, currency }: PriceAlertControlP
     saveAlert(null);
 
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      const title = `BTC/${activeForCurrency.currency} target reached`;
+      const body = `Bitcoin crossed ${formatPrice(String(activeForCurrency.target), activeForCurrency.currency)} (now ${formatPrice(String(currentPrice), activeForCurrency.currency)}).`;
       try {
-        new Notification(`BTC/${activeForCurrency.currency} target reached`, {
-          body: `Bitcoin crossed ${formatPrice(String(activeForCurrency.target), activeForCurrency.currency)} (now ${formatPrice(String(currentPrice), activeForCurrency.currency)}).`,
-        });
+        new Notification(title, { body });
       } catch {
-        /* Notification optional */
+        // Android Chrome standalone PWAs require ServiceWorkerRegistration.showNotification()
+        if ("serviceWorker" in navigator) {
+          void navigator.serviceWorker.ready
+            .then((reg) => reg.showNotification(title, { body, icon: "/icon-192.png" }))
+            .catch(() => undefined);
+        }
       }
     }
   }, [activeForCurrency, currentPrice]);
@@ -107,10 +135,12 @@ export function PriceAlertControl({ currentPrice, currency }: PriceAlertControlP
   };
 
   return (
-    <div className="price-alert-wrap">
+    <div className="price-alert-wrap" ref={wrapRef}>
       <button
+        ref={triggerRef}
         type="button"
         className={`price-alert-trigger${activeForCurrency ? " is-armed" : ""}`}
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={handleOpen}
         title="Set a local browser price alert"
