@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { bidConfig, type BidConfig } from "./config.js";
-import type { AssetType } from "./crypto-sponsors.js";
+import { TRON_USDT_CONTRACT, type AssetType } from "./crypto-sponsors.js";
 import { WATCHED_ASSET_TYPES } from "./sponsor-copy.js";
 import {
   isWatcherCoolingDown,
@@ -103,7 +103,8 @@ export async function getWatcherCursor(
 
     await pool.query(
       `INSERT INTO deposit_watcher_cursors (asset_type, last_tx_hash, last_poll_at, consecutive_errors)
-       VALUES ($1, NULL, now(), 0)`,
+       VALUES ($1, NULL, now(), 0)
+       ON CONFLICT (asset_type) DO NOTHING`,
       [assetType],
     );
 
@@ -153,10 +154,22 @@ function emptyWatcherHealth(
   ) as Record<AssetType, WatcherHealth>;
 }
 
+function safeDefaultWatcherPolicy(): WatcherCooldownPolicy {
+  try {
+    return watcherCooldownPolicyFromConfig(bidConfig());
+  } catch {
+    return {
+      errorThreshold: 5,
+      cooldownBaseSeconds: 60,
+      cooldownMaxSeconds: 1800,
+    };
+  }
+}
+
 export async function getWatcherHealth(
   pool: pg.Pool | null | undefined,
   now: Date = new Date(),
-  policy: WatcherCooldownPolicy = watcherCooldownPolicyFromConfig(bidConfig()),
+  policy: WatcherCooldownPolicy = safeDefaultWatcherPolicy(),
 ): Promise<Record<AssetType, WatcherHealth>> {
   const empty = emptyWatcherHealth(policy, now);
 
@@ -200,17 +213,23 @@ async function matchTransactionToIntent(
     return false;
   }
 
+  const cutoff = new Date(clock().getTime() - 2 * 60 * 60 * 1000);
   const result = await pool.query(
     `UPDATE crypto_sponsors
      SET tx_hash=$3, validation_status='pending', validated_at=$4
      WHERE id = (
        SELECT id FROM crypto_sponsors
-       WHERE asset_type=$1 AND deposit_address=$2 AND validation_status='watching' AND tx_hash IS NULL
+       WHERE asset_type=$1
+         AND deposit_address=$2
+         AND validation_status='watching'
+         AND tx_hash IS NULL
+         AND created_at >= $5
        ORDER BY created_at ASC
        LIMIT 1
+       FOR UPDATE SKIP LOCKED
      )
      RETURNING id`,
-    [assetType, depositAddress, txHash, clock()],
+    [assetType, depositAddress, txHash, clock(), cutoff],
   );
 
   return result.rowCount !== null && result.rowCount > 0;
@@ -238,9 +257,9 @@ async function fetchTronscanDeposits(
   const deposits: DepositTransaction[] = [];
   for (const transfer of transfers) {
     if (
-      transfer.to_address?.toLowerCase() === address.toLowerCase() &&
+      transfer.to_address === address &&
       transfer.confirmed &&
-      transfer.contract_address &&
+      transfer.contract_address === TRON_USDT_CONTRACT &&
       transfer.transaction_id
     ) {
       if (cursor.last_tx_hash && transfer.transaction_id === cursor.last_tx_hash) {
@@ -413,12 +432,18 @@ async function pollWatchedAsset(
 
     const recovering = cursor.consecutive_errors >= policy.errorThreshold;
     const deposits = await watcher.fetcher(config, watcher.address, cursor);
-    await matchDeposits(pool, watcher, deposits, clock);
-    await updateWatcherCursor(
-      pool,
-      watcher.asset,
-      deposits.length > 0 ? deposits[deposits.length - 1].txHash : cursor.last_tx_hash,
-    );
+
+    // On very first run (no cursor yet), seed cursor at tip without backfilling old historical deposits
+    if (cursor.last_tx_hash === null && deposits.length > 0) {
+      await updateWatcherCursor(pool, watcher.asset, deposits[deposits.length - 1]!.txHash);
+    } else {
+      const lastMatchedHash = await matchDeposits(pool, watcher, deposits, clock);
+      await updateWatcherCursor(
+        pool,
+        watcher.asset,
+        lastMatchedHash ?? cursor.last_tx_hash,
+      );
+    }
     if (recovering) {
       console.info(`${watcher.asset} watcher recovered after cooldown`);
     }
@@ -432,7 +457,8 @@ async function matchDeposits(
   watcher: { asset: AssetType; address: string },
   deposits: DepositTransaction[],
   clock: () => Date,
-) {
+): Promise<string | null> {
+  let lastMatchedHash: string | null = null;
   for (const deposit of deposits) {
     const matched = await matchTransactionToIntent(
       pool,
@@ -442,9 +468,11 @@ async function matchDeposits(
       clock,
     );
     if (matched) {
+      lastMatchedHash = deposit.txHash;
       console.log(`Matched ${watcher.asset} tx ${deposit.txHash} to watching intent`);
     }
   }
+  return lastMatchedHash;
 }
 
 async function recordWatcherPollError(

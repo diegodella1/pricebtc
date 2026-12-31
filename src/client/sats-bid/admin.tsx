@@ -13,7 +13,7 @@ export default function AdminPage() {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [filters, setFilters] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
-  async function load(selected = tab, next?: string, query = filters) {
+  async function load(selected = tab, next?: string, query = filters, silentAuth = false) {
     try {
       if (selected === "analytics")
         setMetrics(await bidApi("/admin/analytics?days=7"));
@@ -28,11 +28,17 @@ export default function AdminPage() {
       setAuthenticated(true);
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      const err = e as Error & { status?: number };
+      if (err.status === 401) {
+        setAuthenticated(false);
+        if (!silentAuth) setError(err.message);
+      } else {
+        setError(err.message);
+      }
     }
   }
   useEffect(() => {
-    void load();
+    void load("rounds", undefined, "", true);
     // Each document mounts with one initial route; subsequent loads are user actions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -137,6 +143,7 @@ export default function AdminPage() {
                 onClick={() => {
                   setTab(name);
                   setItems([]);
+                  setCursor(null);
                   setFilters("");
                   void load(name, undefined, "");
                 }}
@@ -216,9 +223,9 @@ export default function AdminPage() {
                   <button
                     key={days}
                     onClick={() =>
-                      void bidApi<Metrics>(
-                        `/admin/analytics?days=${days}`,
-                      ).then(setMetrics)
+                      void bidApi<Metrics>(`/admin/analytics?days=${days}`)
+                        .then(setMetrics)
+                        .catch((e: Error) => setError(e.message))
                     }
                   >
                     {days} day{days > 1 ? "s" : ""}

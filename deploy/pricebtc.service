@@ -10,7 +10,7 @@ User=diego
 Group=diego
 WorkingDirectory=/home/diego/Documents/pricebtc
 Environment=NODE_ENV=production
-EnvironmentFile=-/etc/pricebtc/pricebtc.env
+EnvironmentFile=/etc/pricebtc/pricebtc.env
 ExecStart=/usr/bin/node /home/diego/Documents/pricebtc/dist/server/index.js
 Restart=on-failure
 RestartSec=5s

@@ -35,6 +35,8 @@ export class TradeVolumeService {
   private readonly fetcher: typeof fetch;
   private readonly now: () => number;
   private lastTradeId = 0;
+  private lastPersistedAt = 0;
+  private dirty = false;
   private timer: NodeJS.Timeout | null = null;
   private pending: Promise<void> | null = null;
 
@@ -98,7 +100,7 @@ export class TradeVolumeService {
       if (cursor) url.searchParams.set("after", cursor);
       const response = await this.fetcher(url, {
         headers: { Accept: "application/json", "User-Agent": "priceb.tc/1.0" },
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(5_000),
       });
       if (!response.ok) throw new Error(`Coinbase trades returned ${response.status}`);
       const batch = z.array(tradeSchema).max(1000).parse(await response.json());
@@ -119,14 +121,27 @@ export class TradeVolumeService {
       this.buckets.set(minute, volume);
     }
     for (const id of trades.keys()) this.lastTradeId = Math.max(this.lastTradeId, id);
-    this.prune();
+    const pruned = this.prune();
+    if (trades.size > 0 || pruned) this.dirty = true;
+    if (!this.dirty || (this.lastPersistedAt > 0 && this.now() - this.lastPersistedAt < 30_000)) {
+      return;
+    }
     await mkdir(this.options.dataDir, { recursive: true });
     const state = { version: 1, lastTradeId: this.lastTradeId, buckets: [...this.buckets].map(([minute, volume]) => ({ minute, ...volume })) };
     await writeFile(`${this.filename}.tmp`, JSON.stringify(state), { mode: 0o600 });
     await rename(`${this.filename}.tmp`, this.filename);
+    this.dirty = false;
+    this.lastPersistedAt = this.now();
   }
 
-  private prune(): void {
-    for (const minute of this.buckets.keys()) if (minute < this.now() - RETENTION_MS) this.buckets.delete(minute);
+  private prune(): boolean {
+    let pruned = false;
+    for (const minute of this.buckets.keys()) {
+      if (minute < this.now() - RETENTION_MS) {
+        this.buckets.delete(minute);
+        pruned = true;
+      }
+    }
+    return pruned;
   }
 }

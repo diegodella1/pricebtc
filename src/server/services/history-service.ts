@@ -41,6 +41,7 @@ export class HistoryService {
   private readonly fetcher: Fetcher;
   private readonly now: () => number;
   private readonly cache = new Map<HistoryRange, CachedHistory>();
+  private readonly inflight = new Map<HistoryRange, Promise<CachedHistory>>();
 
   constructor(options: HistoryServiceOptions = {}) {
     this.tradeVolume = options.tradeVolume;
@@ -72,14 +73,23 @@ export class HistoryService {
     const cached = this.cache.get(range);
     if (cached && this.now() - cached.fetchedAt < config.ttlMs) return cached;
 
-    try {
-      const fresh = await this.fetchHistory(range);
-      this.cache.set(range, fresh);
-      return fresh;
-    } catch (error) {
-      if (cached) return cached;
-      throw error;
+    let pending = this.inflight.get(range);
+    if (!pending) {
+      pending = this.fetchHistory(range)
+        .then((fresh) => {
+          this.cache.set(range, fresh);
+          return fresh;
+        })
+        .catch((error) => {
+          if (cached) return cached;
+          throw error;
+        })
+        .finally(() => {
+          this.inflight.delete(range);
+        });
+      this.inflight.set(range, pending);
     }
+    return pending;
   }
 
   private async fetchHistory(range: HistoryRange): Promise<CachedHistory> {

@@ -1,5 +1,5 @@
 .studio-shell {
-  min-height: 100vh;
+  min-height: 100dvh;
   background: #08090D;
   --bg: #08090D;
   --surface: #0D1017;
@@ -8,7 +8,7 @@
   --glass: rgba(15, 19, 27, 0.82);
   --text: #F4F6FB;
   --muted: #8B93A7;
-  --dim: #5C657A;
+  --dim: #8590A6;
   --on-accent: #08090D;
   --accent: #F7931A;
   --accent-hover: #FFA733;

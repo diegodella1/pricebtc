@@ -89,7 +89,10 @@ export class BinanceFeed extends BaseVenueFeed {
     this.clearTimers();
     const socket = this.socket;
     this.socket = null;
-    if (socket && socket.readyState !== WebSocket.CLOSED) socket.close(1000, "Service stopping");
+    if (socket) {
+      if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+      else if (socket.readyState !== WebSocket.CLOSED) socket.close(1000, "Service stopping");
+    }
     this.setState("stopped");
   }
 
@@ -160,7 +163,9 @@ export class BinanceFeed extends BaseVenueFeed {
     if (this.socket !== socket) return;
     this.socket = null;
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (this.volumeRefreshTimer) clearInterval(this.volumeRefreshTimer);
     this.heartbeatTimer = null;
+    this.volumeRefreshTimer = null;
 
     if (this.stopping) return;
     this.logger.warn(`Binance WebSocket closed (${code}): ${reason || "no reason"}`);
@@ -245,17 +250,20 @@ export class BinanceFeed extends BaseVenueFeed {
       const ticker = TICKER_24H_SCHEMA.parse(await response.json());
       this.volume24h = ticker.volume;
 
-      const receivedAt = new Date(this.now()).toISOString();
-      this.snapshot = {
-        venueId: this.venueId,
-        pair: this.pair,
-        price: ticker.lastPrice,
-        volume24h: ticker.volume,
-        quote: "USDT",
-        timestamp: receivedAt,
-        receivedAt,
-      };
-      this.emitPrice();
+      // Only overwrite snapshot and emit REST tick when WebSocket is not actively live
+      if (this.state !== "live") {
+        const receivedAt = new Date(this.now()).toISOString();
+        this.snapshot = {
+          venueId: this.venueId,
+          pair: this.pair,
+          price: ticker.lastPrice,
+          volume24h: ticker.volume,
+          quote: "USDT",
+          timestamp: receivedAt,
+          receivedAt,
+        };
+        this.emitPrice();
+      }
       this.restRefreshFailures = 0;
       this.nextRefreshAt = 0;
     } catch (error) {

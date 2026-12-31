@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { unlink } from "node:fs/promises";
+import { join } from "node:path";
 import type { BidService, Round } from "./service.js";
 import { transaction } from "./db.js";
 
@@ -28,6 +30,23 @@ export async function maintainBidding(service: BidService) {
     await service.pool.query("DELETE FROM admin_sessions WHERE expires_at<$1", [
       now,
     ]);
+    // Prune orphaned logo assets older than 24h not referenced by participants or crypto_sponsors
+    const orphanCutoff = new Date(now.getTime() - 86400000);
+    try {
+      const orphans = await service.pool.query<{ id: string; storage_key: string }>(
+        `DELETE FROM assets a
+         WHERE a.created_at < $1
+           AND NOT EXISTS (SELECT 1 FROM participants p WHERE p.logo_asset_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM crypto_sponsors c WHERE c.logo_asset_id = a.id)
+         RETURNING a.id, a.storage_key`,
+        [orphanCutoff],
+      );
+      for (const orphan of orphans.rows) {
+        await unlink(join(service.config.PRICEBTC_DATA_DIR, "logos", orphan.storage_key)).catch(() => undefined);
+      }
+    } catch {
+      // crypto_sponsors table may not exist in minimal test schemas
+    }
     const rounds = (
       await service.pool.query<Round>(
         "SELECT * FROM rounds ORDER BY date DESC LIMIT 32",

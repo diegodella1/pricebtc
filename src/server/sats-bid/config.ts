@@ -87,6 +87,23 @@ export function bidConfig(env: NodeJS.ProcessEnv = process.env): BidConfig {
     config.BID_CUTOFF_SECONDS >= 86400
   )
     throw new Error("Invalid invoice timing");
+  const cryptoSponsorsActive = Boolean(
+    config.SPONSOR_ADDR_USDT_TRC20 ||
+      config.SPONSOR_ADDR_USDC_SOL ||
+      config.SPONSOR_ADDR_BTC,
+  );
+  if (
+    config.APP_ENV === "production" &&
+    (config.DATABASE_URL || cryptoSponsorsActive) &&
+    !(config.SATS_BID_ENABLED || config.BIDS_ENABLED)
+  ) {
+    if (!config.PUBLIC_SITE_URL.startsWith("https://")) {
+      throw new Error("Production sponsors/database requires HTTPS PUBLIC_SITE_URL");
+    }
+    if (config.ADMIN_SESSION_SECRET.length < 32) {
+      throw new Error("Production sponsors/database requires ADMIN_SESSION_SECRET (>=32 chars)");
+    }
+  }
   if (
     config.APP_ENV === "production" &&
     (config.SATS_BID_ENABLED || config.BIDS_ENABLED)

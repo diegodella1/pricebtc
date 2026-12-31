@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http";
+import { isIP } from "node:net";
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 
@@ -33,6 +34,14 @@ export class StreamCapacityError extends Error {
     this.name = "StreamCapacityError";
     this.statusCode = statusCode;
   }
+}
+
+function isLoopbackAddress(remoteAddress: string | undefined): boolean {
+  return (
+    remoteAddress === "127.0.0.1" ||
+    remoteAddress === "::1" ||
+    remoteAddress === "::ffff:127.0.0.1"
+  );
 }
 
 export class SseHub {
@@ -79,7 +88,13 @@ export class SseHub {
     this.unsubscribePrice = null;
     this.unsubscribeStatus = null;
 
-    for (const client of this.clients) client.response.end();
+    for (const client of this.clients) {
+      try {
+        client.response.end();
+      } catch {
+        // Ignore stream close errors during shutdown
+      }
+    }
     this.clients.clear();
     this.connectionsPerIp.clear();
   }
@@ -94,13 +109,23 @@ export class SseHub {
       "Cache-Control": "no-cache, no-store, must-revalidate",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
     });
-    reply.raw.write("retry: 3000\n\n");
+    try {
+      reply.raw.write("retry: 3000\n\n");
+    } catch {
+      reply.raw.end();
+      return;
+    }
 
     const client: StreamClient = { response: reply.raw, currency, ip, slowWrites: 0 };
     this.clients.add(client);
     this.connectionsPerIp.set(ip, (this.connectionsPerIp.get(ip) ?? 0) + 1);
-    request.raw.once("close", () => this.removeClient(client));
+    const cleanup = () => this.removeClient(client);
+    request.raw.once("close", cleanup);
+    reply.raw.once("close", cleanup);
+    reply.raw.once("error", cleanup);
 
     this.sendCurrentPrice(client);
     this.writeEvent(client, "status", { state: this.market.getState() });
@@ -123,7 +148,36 @@ export class SseHub {
   private flushPrice(): void {
     if (!this.hasPendingPrice) return;
     this.hasPendingPrice = false;
-    for (const client of this.clients) this.sendCurrentPrice(client);
+    if (this.clients.size === 0) return;
+
+    const snapshot = this.market.getSnapshot();
+    if (!snapshot) {
+      const frame = `event: status\ndata: ${JSON.stringify({ state: "unavailable" })}\n\n`;
+      for (const client of [...this.clients]) this.writeRaw(client, frame);
+      return;
+    }
+
+    const fxStatus = this.fx.getStatus();
+    const frameByCurrency = new Map<string, string>();
+    for (const client of [...this.clients]) {
+      let frame = frameByCurrency.get(client.currency);
+      if (!frame) {
+        try {
+          const payload = createPricePayload({
+            snapshot,
+            currency: client.currency,
+            convertUsd: (price) => this.fx.convertUsd(price, client.currency),
+            fxUpdatedAt: fxStatus.updatedAt,
+          });
+          frame = `id: ${snapshot.receivedAt}\nevent: price\ndata: ${JSON.stringify(payload)}\n\n`;
+        } catch (error) {
+          this.logger.warn("Could not build SSE price payload", error);
+          frame = `event: status\ndata: ${JSON.stringify({ state: "unavailable" })}\n\n`;
+        }
+        frameByCurrency.set(client.currency, frame);
+      }
+      this.writeRaw(client, frame);
+    }
   }
 
   private sendCurrentPrice(client: StreamClient): void {
@@ -149,29 +203,39 @@ export class SseHub {
   }
 
   private broadcastStatus(state: FeedState): void {
-    for (const client of this.clients) this.writeEvent(client, "status", { state });
+    const frame = `event: status\ndata: ${JSON.stringify({ state })}\n\n`;
+    for (const client of [...this.clients]) this.writeRaw(client, frame);
   }
 
   private sendHeartbeats(): void {
-    for (const client of this.clients) {
-      if (!client.response.write(`: heartbeat ${Date.now()}\n\n`)) {
-        client.slowWrites += 1;
-        if (client.slowWrites >= 3) this.removeClient(client);
-      } else {
-        client.slowWrites = 0;
-      }
+    const frame = `: heartbeat ${Date.now()}\n\n`;
+    for (const client of [...this.clients]) {
+      this.writeRaw(client, frame);
     }
   }
 
   private writeEvent(client: StreamClient, event: string, data: unknown, id?: string): void {
+    const idLine = id ? `id: ${id}\n` : "";
+    const message = `${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    this.writeRaw(client, message);
+  }
+
+  private writeRaw(client: StreamClient, message: string): void {
     if (client.response.writableEnded || client.response.destroyed) {
       this.removeClient(client);
       return;
     }
 
-    const idLine = id ? `id: ${id}\n` : "";
-    const message = `${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    if (!client.response.write(message)) client.slowWrites += 1;
+    try {
+      if (!client.response.write(message)) {
+        client.slowWrites += 1;
+        if (client.slowWrites >= 3) this.removeClient(client);
+      } else {
+        client.slowWrites = 0;
+      }
+    } catch {
+      this.removeClient(client);
+    }
   }
 
   private removeClient(client: StreamClient): void {
@@ -179,13 +243,25 @@ export class SseHub {
     const remaining = (this.connectionsPerIp.get(client.ip) ?? 1) - 1;
     if (remaining <= 0) this.connectionsPerIp.delete(client.ip);
     else this.connectionsPerIp.set(client.ip, remaining);
-    if (!client.response.writableEnded) client.response.end();
+    try {
+      if (!client.response.writableEnded) client.response.end();
+    } catch {
+      // Ignore stream close errors
+    }
     this.logger.info(`SSE disconnected: ${this.clients.size} active`);
   }
 
   private getClientIp(request: FastifyRequest): string {
     const cloudflareIp = request.headers["cf-connecting-ip"];
-    return typeof cloudflareIp === "string" && cloudflareIp.length <= 64 ? cloudflareIp : request.ip;
+    if (
+      typeof cloudflareIp === "string" &&
+      cloudflareIp.length <= 64 &&
+      isLoopbackAddress(request.socket.remoteAddress) &&
+      isIP(cloudflareIp.trim()) !== 0
+    ) {
+      return cloudflareIp.trim();
+    }
+    return request.ip;
   }
 }
 

@@ -6,7 +6,7 @@ export default defineConfig({
   build: {
     outDir: process.env.PRICEBTC_BUILD_CLIENT_DIR ?? "dist/client",
     emptyOutDir: true,
-    sourcemap: true,
+    sourcemap: false,
   },
   server: {
     port: 5173,

@@ -1,3 +1,4 @@
+import "../studio.css";
 import { widgetExport, getWidgetDimensions, writeClipboard } from "../lib/widget-export.js";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
@@ -152,6 +153,19 @@ export function StudioPage() {
   const { activeTab, mode, drafts } = studioState;
   const config = drafts[mode];
   const isClassicBtc = config.module === "btc-price";
+  const [symbolDraft, setSymbolDraft] = useState(config.symbol);
+  useEffect(() => {
+    setSymbolDraft(config.symbol);
+  }, [config.symbol]);
+
+  useEffect(() => {
+    if (symbolDraft === config.symbol) return;
+    const timer = window.setTimeout(() => {
+      if (symbolDraft.trim()) updateConfig("symbol", symbolDraft.trim());
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbolDraft]);
   const moduleMeta = WIDGET_MODULE_META[config.module];
   const layoutMeta = WIDGET_LAYOUT_META[config.layout];
   const chartSupported = isClassicBtc && layoutSupportsChart(config.layout);
@@ -339,16 +353,16 @@ export function StudioPage() {
       </header>
 
       <nav className="studio-tabs" role="tablist" aria-label="Studio sections">
-        <button role="tab" aria-selected={activeTab === "preview"} aria-controls="tab-preview" type="button" onClick={() => switchTab("preview")}>
+        <button id="studio-tab-preview" role="tab" aria-selected={activeTab === "preview"} aria-controls="tab-preview" type="button" onClick={() => switchTab("preview")}>
           Preview
         </button>
-        <button role="tab" aria-selected={activeTab === "embed"} aria-controls="tab-embed" type="button" onClick={() => switchTab("embed")}>
+        <button id="studio-tab-embed" role="tab" aria-selected={activeTab === "embed"} aria-controls="tab-embed" type="button" onClick={() => switchTab("embed")}>
           Embed
         </button>
-        <button role="tab" aria-selected={activeTab === "obs"} aria-controls="tab-obs" type="button" onClick={() => switchTab("obs")}>
+        <button id="studio-tab-obs" role="tab" aria-selected={activeTab === "obs"} aria-controls="tab-obs" type="button" onClick={() => switchTab("obs")}>
           OBS
         </button>
-        <button role="tab" aria-selected={activeTab === "share"} aria-controls="tab-share" type="button" onClick={() => switchTab("share")}>
+        <button id="studio-tab-share" role="tab" aria-selected={activeTab === "share"} aria-controls="tab-share" type="button" onClick={() => switchTab("share")}>
           Share
         </button>
       </nav>
@@ -357,7 +371,7 @@ export function StudioPage() {
         <div
           id="tab-preview"
           role="tabpanel"
-          aria-labelledby="tab-preview"
+          aria-labelledby="studio-tab-preview"
           hidden={activeTab !== "preview"}
           className="studio-tab-panel"
         >
@@ -505,9 +519,19 @@ export function StudioPage() {
                         <input
                           type="text"
                           className="rail-input"
-                          value={config.symbol}
+                          value={symbolDraft}
                           placeholder="NVDA, AAPL, GC=F, EURUSD=X…"
-                          onChange={(e) => updateConfig("symbol", e.target.value.toUpperCase())}
+                          onChange={(e) => setSymbolDraft(e.target.value.toUpperCase())}
+                          onBlur={() => {
+                            if (symbolDraft.trim() && symbolDraft.trim() !== config.symbol) {
+                              updateConfig("symbol", symbolDraft.trim());
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && symbolDraft.trim()) {
+                              updateConfig("symbol", symbolDraft.trim());
+                            }
+                          }}
                         />
                       </label>
                       <div className="rail-field">
@@ -754,7 +778,7 @@ export function StudioPage() {
         <div
           id="tab-embed"
           role="tabpanel"
-          aria-labelledby="tab-embed"
+          aria-labelledby="studio-tab-embed"
           hidden={activeTab !== "embed"}
           className="studio-tab-panel studio-export-panel"
         >
@@ -781,7 +805,7 @@ export function StudioPage() {
         <div
           id="tab-obs"
           role="tabpanel"
-          aria-labelledby="tab-obs"
+          aria-labelledby="studio-tab-obs"
           hidden={activeTab !== "obs"}
           className="studio-tab-panel studio-export-panel"
         >
@@ -825,7 +849,7 @@ export function StudioPage() {
         <div
           id="tab-share"
           role="tabpanel"
-          aria-labelledby="tab-share"
+          aria-labelledby="studio-tab-share"
           hidden={activeTab !== "share"}
           className="studio-tab-panel studio-export-panel"
         >

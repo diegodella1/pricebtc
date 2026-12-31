@@ -88,7 +88,7 @@ interface BuildAppOptions {
 export function buildApp(options: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger: options.logger ?? true,
-    trustProxy: true,
+    trustProxy: ["127.0.0.1", "::1"],
     routerOptions: { ignoreTrailingSlash: true },
     bodyLimit: 16 * 1_024,
     requestTimeout: 15_000,
@@ -100,7 +100,13 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     crossOriginEmbedderPolicy: false,
   });
   app.addHook("onRoute", (route) => {
-    if (!route.url.startsWith("/api/") || route.url.startsWith("/api/sats-bid/") || route.url === "/api/webhooks/btcpay" || route.url === "/api/stripe/webhook") {
+    const isRateLimited =
+      (route.url.startsWith("/api/") &&
+        !route.url.startsWith("/api/sats-bid/") &&
+        route.url !== "/api/webhooks/btcpay" &&
+        route.url !== "/api/stripe/webhook") ||
+      route.url === "/og-image.png";
+    if (!isRateLimited) {
       route.config = { ...route.config, rateLimit: false };
     }
   });
@@ -129,7 +135,12 @@ function registerResponsePolicies(app: FastifyInstance): void {
     if (hostname === "www.priceb.tc" || hostname === "live.priceb.tc" || (hostname === "priceb.tc" && request.protocol === "http")) {
       return reply.redirect(`https://priceb.tc${request.url}`, 308);
     }
-    const url = new URL(request.url, "http://localhost");
+    let url: URL;
+    try {
+      url = new URL(request.url, "http://localhost");
+    } catch {
+      return reply.code(400).send({ code: "INVALID_URL", message: "Malformed request URL" });
+    }
     const normalized = url.pathname.replace(/\/index\.html$/, "").replace(/\/+$/, "") || "/";
     
     if (normalized === "/bid" || normalized.startsWith("/bid/")) {
@@ -155,11 +166,15 @@ function registerResponsePolicies(app: FastifyInstance): void {
     const path = rawPath.replace(/\/+$/, "") || "/";
     const isRenderer = path === "/embed" || path === "/overlay";
     const isTerminal = path === "/" || path === "/terminal";
+    const isAdmin = path === "/admin";
     const framePolicy = isRenderer ? "*" : "'none'";
     const frameSrcPolicy = isTerminal ? " frame-src https://www.youtube-nocookie.com https://www.youtube.com;" : "";
+    const scriptPolicy = isAdmin
+      ? "script-src 'self';"
+      : "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://static.cloudflareinsights.com;";
     reply.header(
       "Content-Security-Policy",
-      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://www.google.com https://cloudflareinsights.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://static.cloudflareinsights.com; worker-src 'self'; manifest-src 'self';${frameSrcPolicy} frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
+      `default-src 'self'; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://www.google.com https://cloudflareinsights.com; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; style-src 'self' 'unsafe-inline'; ${scriptPolicy} worker-src 'self'; manifest-src 'self';${frameSrcPolicy} frame-ancestors ${framePolicy}; base-uri 'none'; form-action 'self'`,
     );
     reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
     if (isRenderer) {
@@ -244,7 +259,7 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
   app.get("/api/terminal/chart", async (request, reply) => {
     const query = request.query as { symbol?: string; range?: string };
     const rawSymbol = typeof query.symbol === "string" ? query.symbol.trim().toUpperCase() : "";
-    if (!/^[A-Z0-9^.=/-]{1,16}$/.test(rawSymbol)) {
+    if (!/^[A-Z0-9^.=-]{1,16}$/.test(rawSymbol)) {
       return reply.code(400).send({ code: "INVALID_SYMBOL", message: "Invalid ticker symbol" });
     }
     const allowedRanges = new Set(["1d", "5d", "1mo", "6mo", "1y"]);
@@ -368,18 +383,35 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     return `${lines.join("\n")}\n`;
   });
 
-  const futures = new Map<HistoryRange, { expires: number; data: Promise<ZoneSnapshot> }>();
+  const futures = new Map<HistoryRange, { expires: number; lastGood?: ZoneSnapshot; inflight?: Promise<ZoneSnapshot> }>();
   app.get("/api/liquidation-zones", async (request, reply) => {
     const parsed = RANGE_SCHEMA.safeParse((request.query as { range?: string }).range);
     if (!parsed.success) return reply.code(400).send({ message: "Invalid range" });
     const range = parsed.data;
-    let cached = futures.get(range);
-    if (!cached || cached.expires <= Date.now()) {
-      cached = { expires: Date.now() + 30_000, data: fetchZones(range, AbortSignal.timeout(8000)) };
-      futures.set(range, cached);
+    const entry = futures.get(range);
+    const now = Date.now();
+    if (entry?.lastGood && entry.expires > now) {
+      return entry.lastGood;
+    }
+    let promise = entry?.inflight;
+    if (!promise) {
+      promise = fetchZones(range, AbortSignal.timeout(8000))
+        .then((data) => {
+          futures.set(range, { expires: Date.now() + 30_000, lastGood: data });
+          return data;
+        })
+        .catch((err) => {
+          if (entry?.lastGood) {
+            futures.set(range, { expires: Date.now() + 5_000, lastGood: entry.lastGood });
+            return entry.lastGood;
+          }
+          futures.delete(range);
+          throw err;
+        });
+      futures.set(range, { expires: entry?.expires ?? 0, lastGood: entry?.lastGood, inflight: promise });
     }
     try {
-      return await cached.data;
+      return await promise;
     } catch {
       return reply.code(503).send({ message: "Futures data unavailable" });
     }
@@ -424,6 +456,13 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
       }
 
       if (from || to) {
+        const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+        if ((from && !isoDate.test(from)) || (to && !isoDate.test(to))) {
+          return reply.code(400).send({
+            code: "INVALID_DATE",
+            message: "Dates must use YYYY-MM-DD format",
+          });
+        }
         const dailyCandles = await options.dailyHistory.getDailyHistory(from, to);
         return {
           currency,
@@ -486,24 +525,51 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     return stats;
   });
 
-  app.get("/og-image.png", async (request, reply) => {
+  const ogCache = new Map<string, { expiresAt: number; buffer: Buffer }>();
+  const ogInflight = new Map<string, Promise<Buffer>>();
+  app.get("/og-image.png", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {
     const query = request.query as Record<string, unknown>;
     const currency = typeof query.currency === "string" ? query.currency.toUpperCase() : "USD";
-    
+
     if (!options.fx.supportsCurrency(currency)) {
       return reply.code(400).send({ code: "INVALID_CURRENCY", message: "Unsupported currency" });
     }
 
     const observation = readObservation(options, currency);
-    let historyPoints: HistoryPoint[] = [];
-    try {
-      const hist = await options.history.getHistory("24h", (p) => options.fx.convertUsd(p, currency));
-      historyPoints = hist.points;
-    } catch {
-      /* Sparkline is optional if history upstream is temporarily unavailable. */
+    const priceBucket = observation ? Math.floor(Number(observation.price)) : "none";
+    const minuteBucket = Math.floor(Date.now() / 60_000);
+    const cacheKey = `${currency}:${priceBucket}:${minuteBucket}`;
+
+    const cached = ogCache.get(cacheKey);
+    let imageBuffer: Buffer;
+    if (cached && cached.expiresAt > Date.now()) {
+      imageBuffer = cached.buffer;
+    } else {
+      let pending = ogInflight.get(cacheKey);
+      if (!pending) {
+        pending = (async () => {
+          let historyPoints: HistoryPoint[] = [];
+          try {
+            const hist = await options.history.getHistory("24h", (p) => options.fx.convertUsd(p, currency));
+            historyPoints = hist.points;
+          } catch {
+            /* Sparkline is optional if history upstream is temporarily unavailable. */
+          }
+          const buf = await generateOgImage({ price: observation, currency, history: historyPoints });
+          if (ogCache.size >= 40) {
+            const oldestKey = ogCache.keys().next().value;
+            if (oldestKey) ogCache.delete(oldestKey);
+          }
+          ogCache.set(cacheKey, { expiresAt: Date.now() + 60_000, buffer: buf });
+          return buf;
+        })().finally(() => {
+          ogInflight.delete(cacheKey);
+        });
+        ogInflight.set(cacheKey, pending);
+      }
+      imageBuffer = await pending;
     }
-    const imageBuffer = await generateOgImage({ price: observation, currency, history: historyPoints });
-    
+
     reply.header("Content-Type", "image/png");
     reply.header("Cache-Control", "public, max-age=60, must-revalidate");
     reply.header("CDN-Cache-Control", "max-age=60");
@@ -580,6 +646,28 @@ function parseCurrency(query: unknown, fx: FxReader, reply: FastifyReply): strin
 function registerFrontend(app: FastifyInstance, options: BuildAppOptions, terminalService: TerminalService): void {
   const frontendRoot = process.env.PRICEBTC_FRONTEND_DIR ?? join(process.cwd(), "dist/client");
   const templates = new Map<string, Promise<string>>();
+  function readTemplate(filename: string): Promise<string> {
+    let template = templates.get(filename);
+    if (!template) {
+      template = readFile(join(frontendRoot, filename), "utf8").catch((err) => {
+        templates.delete(filename);
+        throw err;
+      });
+      templates.set(filename, template);
+    }
+    return template;
+  }
+
+  let cachedClaimableAssetTypes: ReturnType<typeof getClaimableAssets>[number]["type"][] | null = null;
+  function getCachedClaimableAssetTypes() {
+    if (cachedClaimableAssetTypes !== null) return cachedClaimableAssetTypes;
+    try {
+      cachedClaimableAssetTypes = getClaimableAssets(bidConfig()).map((asset) => asset.type);
+    } catch {
+      cachedClaimableAssetTypes = [];
+    }
+    return cachedClaimableAssetTypes;
+  }
   void app.register(fastifyStatic, {
     root: frontendRoot,
     prefix: "/",
@@ -615,27 +703,30 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
   for (const [route, filename] of documents) {
     app.get(route, async (request, reply) => {
       if (route === "/") {
-        let template = templates.get(filename);
-        if (!template) { template = readFile(join(frontendRoot, filename), "utf8"); templates.set(filename, template); }
+        const template = readTemplate(filename);
 
         const query = request.query as Record<string, unknown>;
         const currency = typeof query.currency === "string" && /^[A-Z]{3}$/.test(query.currency.toUpperCase()) && options.fx.supportsCurrency(query.currency.toUpperCase()) ? query.currency.toUpperCase() : "USD";
 
         const price = readObservation(options, currency);
+        let timer: NodeJS.Timeout | undefined;
         const snap = await Promise.race([
           terminalService.getSnapshot().catch(() => null),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_200)),
-        ]);
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), 1_200);
+          }),
+        ]).finally(() => {
+          if (timer) clearTimeout(timer);
+        });
         reply.header("Cache-Control", "no-store").type("text/html; charset=utf-8");
         let html = await template;
-        html = html.replace("<!--PRICE_SNAPSHOT-->", renderPriceSnapshot(price));
-        html = html.replace("<!--TERMINAL_SNAPSHOT-->", renderTerminalSnapshot(price, snap));
-        html = injectOgMeta(html, price, currency);
+        html = html.replace("<!--PRICE_SNAPSHOT-->", () => renderPriceSnapshot(price));
+        html = html.replace("<!--TERMINAL_SNAPSHOT-->", () => renderTerminalSnapshot(price, snap));
+        html = injectOgMeta(html, price, currency, "terminal");
         return html;
       }
       if (route === "/price") {
-        let template = templates.get(filename);
-        if (!template) { template = readFile(join(frontendRoot, filename), "utf8"); templates.set(filename, template); }
+        const template = readTemplate(filename);
 
         const query = request.query as Record<string, unknown>;
         const currency = typeof query.currency === "string" && /^[A-Z]{3}$/.test(query.currency.toUpperCase()) && options.fx.supportsCurrency(query.currency.toUpperCase()) ? query.currency.toUpperCase() : "USD";
@@ -643,8 +734,8 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
         const price = readObservation(options, currency);
         reply.header("Cache-Control", "no-store").type("text/html; charset=utf-8");
         let html = await template;
-        html = html.replace("<!--PRICE_SNAPSHOT-->", renderPriceSnapshot(price));
-        html = injectOgMeta(html, price, currency);
+        html = html.replace("<!--PRICE_SNAPSHOT-->", () => renderPriceSnapshot(price));
+        html = injectOgMeta(html, price, currency, "spot");
         return html;
       }
       if (["/leaderboard", "/history"].includes(route)) reply.header("X-Robots-Tag", "noindex, follow");
@@ -654,19 +745,10 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
         reply.header("X-Robots-Tag", "noindex, follow, noarchive");
       }
       if (route === "/sponsors") {
-        let template = templates.get(filename);
-        if (!template) {
-          template = readFile(join(frontendRoot, filename), "utf8");
-          templates.set(filename, template);
-        }
-        let html = await template;
-        try {
-          html = rewriteSponsorsClaimCopy(
-            html,
-            getClaimableAssets(bidConfig()).map((asset) => asset.type),
-          );
-        } catch {
-          // Keep the built copy if bidding config cannot be parsed.
+        let html = await readTemplate(filename);
+        const assetTypes = getCachedClaimableAssetTypes();
+        if (assetTypes.length > 0) {
+          html = rewriteSponsorsClaimCopy(html, assetTypes);
         }
         reply.type("text/html; charset=utf-8");
         return html;

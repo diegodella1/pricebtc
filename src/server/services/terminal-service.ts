@@ -738,13 +738,14 @@ function decodeXmlEntities(text: string): string {
   return text
     .replaceAll("<![CDATA[", "")
     .replaceAll("]]>", "")
-    .replaceAll("&amp;", "&")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
     .replaceAll("&#39;", "'")
     .replaceAll("&apos;", "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replaceAll("&amp;", "&")
     .replace(/<[^>]+>/g, "")
     .trim();
 }
@@ -855,7 +856,8 @@ export class TerminalService {
   private secFilingsCache: CacheEntry<TerminalSecFilingsData> | null = null;
   private usMacroCache: CacheEntry<TerminalUsMacroData> | null = null;
   private optionsVenuesCache: CacheEntry<TerminalOptionsVenuesData> | null = null;
-  private symbolChartCache = new Map<string, CacheEntry<TerminalSymbolChart>>();
+  private symbolChartCache = new Map<string, CacheEntry<TerminalSymbolChart | null>>();
+  private symbolChartInflight = new Map<string, Promise<TerminalSymbolChart | null>>();
   private tvStreamCache = new Map<string, CacheEntry<TerminalTvStream>>();
   private newsCache: CacheEntry<TerminalNewsItem[]> | null = null;
   private flowCache: CacheEntry<TerminalFlowSnapshot> | null = null;
@@ -1000,7 +1002,7 @@ export class TerminalService {
 
   async getSymbolChart(rawSymbol: string, rawRange: TerminalChartRange = "1mo"): Promise<TerminalSymbolChart | null> {
     const symbol = rawSymbol.trim().toUpperCase();
-    if (!/^[A-Z0-9^.=/-]{1,16}$/.test(symbol)) return null;
+    if (!/^[A-Z0-9^.=-]{1,16}$/.test(symbol)) return null;
     const intervalByRange: Record<TerminalChartRange, string> = {
       "1d": "5m",
       "5d": "30m",
@@ -1015,105 +1017,122 @@ export class TerminalService {
       return existing.value;
     }
 
-    try {
-      const encoded = encodeURIComponent(symbol);
-      const interval = intervalByRange[range];
-      const payload = await this.fetchJson<{
-        chart?: {
-          result?: Array<{
-            meta?: {
-              symbol?: string;
-              shortName?: string;
-              longName?: string;
-              currency?: string;
-              exchangeName?: string;
-              regularMarketPrice?: number;
-              chartPreviousClose?: number;
-              previousClose?: number;
-              regularMarketDayHigh?: number;
-              regularMarketDayLow?: number;
-              fiftyTwoWeekHigh?: number;
-              fiftyTwoWeekLow?: number;
-              regularMarketVolume?: number;
-            };
-            timestamp?: number[];
-            indicators?: {
-              quote?: Array<{
-                open?: Array<number | null>;
-                high?: Array<number | null>;
-                low?: Array<number | null>;
-                close?: Array<number | null>;
-                volume?: Array<number | null>;
-              }>;
-            };
-          }>;
-        };
-      }>(
-        `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?range=${range}&interval=${interval}`,
-        6_000,
-      );
+    const pending = this.symbolChartInflight.get(cacheKey);
+    if (pending) return pending;
 
-      const res = payload.chart?.result?.[0];
-      const meta = res?.meta;
-      const timestamps = res?.timestamp ?? [];
-      const quote = res?.indicators?.quote?.[0];
-      if (!meta || typeof meta.regularMarketPrice !== "number" || !Number.isFinite(meta.regularMarketPrice)) {
+    const promise = (async (): Promise<TerminalSymbolChart | null> => {
+      try {
+        const encoded = encodeURIComponent(symbol);
+        const interval = intervalByRange[range];
+        const payload = await this.fetchJson<{
+          chart?: {
+            result?: Array<{
+              meta?: {
+                symbol?: string;
+                shortName?: string;
+                longName?: string;
+                currency?: string;
+                exchangeName?: string;
+                regularMarketPrice?: number;
+                chartPreviousClose?: number;
+                previousClose?: number;
+                regularMarketDayHigh?: number;
+                regularMarketDayLow?: number;
+                fiftyTwoWeekHigh?: number;
+                fiftyTwoWeekLow?: number;
+                regularMarketVolume?: number;
+              };
+              timestamp?: number[];
+              indicators?: {
+                quote?: Array<{
+                  open?: Array<number | null>;
+                  high?: Array<number | null>;
+                  low?: Array<number | null>;
+                  close?: Array<number | null>;
+                  volume?: Array<number | null>;
+                }>;
+              };
+            }>;
+          };
+        }>(
+          `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?range=${range}&interval=${interval}`,
+          6_000,
+        );
+
+        const res = payload.chart?.result?.[0];
+        const meta = res?.meta;
+        const timestamps = res?.timestamp ?? [];
+        const quote = res?.indicators?.quote?.[0];
+        if (!meta || typeof meta.regularMarketPrice !== "number" || !Number.isFinite(meta.regularMarketPrice)) {
+          this.setSymbolChartCache(cacheKey, null, 5 * 60_000);
+          return null;
+        }
+
+        const points: TerminalChartPoint[] = [];
+        for (let i = 0; i < timestamps.length; i += 1) {
+          const ts = timestamps[i];
+          const close = quote?.close?.[i];
+          if (typeof ts !== "number" || typeof close !== "number" || !Number.isFinite(close)) continue;
+          const open = typeof quote?.open?.[i] === "number" && Number.isFinite(quote.open[i]!) ? quote.open[i]! : close;
+          const high = typeof quote?.high?.[i] === "number" && Number.isFinite(quote.high[i]!) ? quote.high[i]! : Math.max(open, close);
+          const low = typeof quote?.low?.[i] === "number" && Number.isFinite(quote.low[i]!) ? quote.low[i]! : Math.min(open, close);
+          const volume = typeof quote?.volume?.[i] === "number" && Number.isFinite(quote.volume[i]!) ? quote.volume[i]! : null;
+          points.push({
+            timestamp: new Date(ts * 1000).toISOString(),
+            price: Number(close.toFixed(4)),
+            open: Number(open.toFixed(4)),
+            high: Number(high.toFixed(4)),
+            low: Number(low.toFixed(4)),
+            close: Number(close.toFixed(4)),
+            volume,
+          });
+        }
+
+        const prev = meta.chartPreviousClose ?? meta.previousClose ?? null;
+        const changePercent =
+          typeof prev === "number" && Number.isFinite(prev) && prev > 0
+            ? Number((((meta.regularMarketPrice - prev) / prev) * 100).toFixed(2))
+            : null;
+
+        const chart: TerminalSymbolChart = {
+          symbol: meta.symbol ?? symbol,
+          name: meta.shortName ?? meta.longName ?? symbol,
+          currency: meta.currency ?? "USD",
+          exchange: meta.exchangeName ?? null,
+          price: meta.regularMarketPrice,
+          previousClose: typeof prev === "number" && Number.isFinite(prev) ? prev : null,
+          changePercent,
+          dayHigh: typeof meta.regularMarketDayHigh === "number" ? meta.regularMarketDayHigh : null,
+          dayLow: typeof meta.regularMarketDayLow === "number" ? meta.regularMarketDayLow : null,
+          fiftyTwoWeekHigh: typeof meta.fiftyTwoWeekHigh === "number" ? meta.fiftyTwoWeekHigh : null,
+          fiftyTwoWeekLow: typeof meta.fiftyTwoWeekLow === "number" ? meta.fiftyTwoWeekLow : null,
+          volume: typeof meta.regularMarketVolume === "number" ? meta.regularMarketVolume : null,
+          range,
+          points: points.slice(-140),
+          updatedAt: new Date(this.now()).toISOString(),
+        };
+
+        this.setSymbolChartCache(cacheKey, chart, 60_000);
+        return chart;
+      } catch {
+        if (existing?.value) return existing.value;
+        this.setSymbolChartCache(cacheKey, null, 60_000);
         return null;
       }
+    })().finally(() => {
+      this.symbolChartInflight.delete(cacheKey);
+    });
 
-      const points: TerminalChartPoint[] = [];
-      for (let i = 0; i < timestamps.length; i += 1) {
-        const ts = timestamps[i];
-        const close = quote?.close?.[i];
-        if (typeof ts !== "number" || typeof close !== "number" || !Number.isFinite(close)) continue;
-        const open = typeof quote?.open?.[i] === "number" && Number.isFinite(quote.open[i]!) ? quote.open[i]! : close;
-        const high = typeof quote?.high?.[i] === "number" && Number.isFinite(quote.high[i]!) ? quote.high[i]! : Math.max(open, close);
-        const low = typeof quote?.low?.[i] === "number" && Number.isFinite(quote.low[i]!) ? quote.low[i]! : Math.min(open, close);
-        const volume = typeof quote?.volume?.[i] === "number" && Number.isFinite(quote.volume[i]!) ? quote.volume[i]! : null;
-        points.push({
-          timestamp: new Date(ts * 1000).toISOString(),
-          price: Number(close.toFixed(4)),
-          open: Number(open.toFixed(4)),
-          high: Number(high.toFixed(4)),
-          low: Number(low.toFixed(4)),
-          close: Number(close.toFixed(4)),
-          volume,
-        });
-      }
+    this.symbolChartInflight.set(cacheKey, promise);
+    return promise;
+  }
 
-      const prev = meta.chartPreviousClose ?? meta.previousClose ?? null;
-      const changePercent =
-        typeof prev === "number" && Number.isFinite(prev) && prev > 0
-          ? Number((((meta.regularMarketPrice - prev) / prev) * 100).toFixed(2))
-          : null;
-
-      const chart: TerminalSymbolChart = {
-        symbol: meta.symbol ?? symbol,
-        name: meta.shortName ?? meta.longName ?? symbol,
-        currency: meta.currency ?? "USD",
-        exchange: meta.exchangeName ?? null,
-        price: meta.regularMarketPrice,
-        previousClose: typeof prev === "number" && Number.isFinite(prev) ? prev : null,
-        changePercent,
-        dayHigh: typeof meta.regularMarketDayHigh === "number" ? meta.regularMarketDayHigh : null,
-        dayLow: typeof meta.regularMarketDayLow === "number" ? meta.regularMarketDayLow : null,
-        fiftyTwoWeekHigh: typeof meta.fiftyTwoWeekHigh === "number" ? meta.fiftyTwoWeekHigh : null,
-        fiftyTwoWeekLow: typeof meta.fiftyTwoWeekLow === "number" ? meta.fiftyTwoWeekLow : null,
-        volume: typeof meta.regularMarketVolume === "number" ? meta.regularMarketVolume : null,
-        range,
-        points: points.slice(-140),
-        updatedAt: new Date(this.now()).toISOString(),
-      };
-
-      if (this.symbolChartCache.size >= 64) {
-        const oldestKey = this.symbolChartCache.keys().next().value;
-        if (oldestKey) this.symbolChartCache.delete(oldestKey);
-      }
-      this.symbolChartCache.set(cacheKey, { value: chart, expiresAt: this.now() + 60_000 });
-      return chart;
-    } catch {
-      return existing?.value ?? null;
+  private setSymbolChartCache(key: string, value: TerminalSymbolChart | null, ttlMs: number): void {
+    if (this.symbolChartCache.size >= 64) {
+      const oldestKey = this.symbolChartCache.keys().next().value;
+      if (oldestKey) this.symbolChartCache.delete(oldestKey);
     }
+    this.symbolChartCache.set(key, { value, expiresAt: this.now() + ttlMs });
   }
 
   async getFlow(): Promise<TerminalFlowSnapshot> {
@@ -1162,6 +1181,29 @@ export class TerminalService {
     const current = getEntry();
     const t = this.now();
     if (current && current.hasValue !== false && t < current.expiresAt) return current.value;
+
+    // Stale-while-revalidate: if we already have a cached value, return it immediately and refresh in background
+    if (current && current.hasValue !== false) {
+      if (!current.inflight) {
+        const refresh = loader()
+          .then((value) => {
+            setEntry({ value, expiresAt: this.now() + ttlMs, hasValue: true });
+            return value;
+          })
+          .catch(() => {
+            setEntry({ value: current.value, expiresAt: this.now() + Math.min(ttlMs, 30_000), hasValue: true });
+            return current.value;
+          });
+        setEntry({
+          value: current.value,
+          expiresAt: current.expiresAt,
+          hasValue: true,
+          inflight: refresh,
+        });
+      }
+      return current.value;
+    }
+
     if (current?.inflight) return current.inflight;
 
     const promise = loader()
@@ -1170,18 +1212,14 @@ export class TerminalService {
         return value;
       })
       .catch(() => {
-        if (current && current.hasValue !== false) {
-          setEntry({ value: current.value, expiresAt: this.now() + Math.min(ttlMs, 30_000), hasValue: true });
-          return current.value;
-        }
         setEntry({ value: undefined as unknown as T, expiresAt: 0, hasValue: false });
         throw new Error("Upstream unavailable");
       });
 
     setEntry({
-      value: current ? current.value : (undefined as unknown as T),
-      expiresAt: current ? current.expiresAt : 0,
-      hasValue: current ? current.hasValue !== false : false,
+      value: undefined as unknown as T,
+      expiresAt: 0,
+      hasValue: false,
       inflight: promise,
     });
     return promise;

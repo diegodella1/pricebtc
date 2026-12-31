@@ -136,7 +136,10 @@ export class MarketService {
     this.clearTimers();
     const socket = this.socket;
     this.socket = null;
-    if (socket && socket.readyState !== WebSocket.CLOSED) socket.close(1000, "Service stopping");
+    if (socket) {
+      if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+      else if (socket.readyState !== WebSocket.CLOSED) socket.close(1000, "Service stopping");
+    }
     this.setState("stopped");
   }
 
@@ -207,7 +210,9 @@ export class MarketService {
     if (this.socket !== socket) return;
     this.socket = null;
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (this.statsRefreshTimer) clearInterval(this.statsRefreshTimer);
     this.heartbeatTimer = null;
+    this.statsRefreshTimer = null;
 
     if (this.stopping) return;
     this.logger.warn(`Coinbase WebSocket closed (${code}): ${reason || "no reason"}`);

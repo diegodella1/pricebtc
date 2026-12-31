@@ -21,7 +21,7 @@
     {
       "name": "Bitcoin Terminal",
       "short_name": "Terminal",
-      "description": "Open the 19-panel free Bitcoin Bloomberg Terminal",
+      "description": "Open the 23-panel free Bitcoin Bloomberg Terminal",
       "url": "/?source=pwa",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },

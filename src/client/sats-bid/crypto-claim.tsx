@@ -64,12 +64,33 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
   const [addressCopied, setAddressCopied] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const pollInterval = useRef<number | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const profileSavedRef = useRef(profileSaved);
+  profileSavedRef.current = profileSaved;
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
-  const resumePayment = useCallback(async (paymentId: string, cfg: CryptoConfig | null) => {
+  const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (pollInterval.current) clearInterval(pollInterval.current);
+      for (const id of timersRef.current) clearTimeout(id);
+      timersRef.current = [];
+    };
+  }, []);
+
+  const resumePayment = useCallback(async (paymentId: string, cfg: CryptoConfig | null): Promise<boolean> => {
     try {
       const status = await bidApi<PaymentStatus & { name: string; description: string; url: string; logo_asset_id: string | null }>(`/crypto-sponsors/payments/${paymentId}`, { method: "GET" });
       setPaymentStatus(status);
-      
+
       if (status.name && status.description && status.url) {
         setProfile({
           name: status.name,
@@ -79,7 +100,7 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
         });
         setProfileSaved(true);
       }
-      
+
       if (cfg) {
         const asset = cfg.assets.find((a) => a.type === status.asset_type);
         if (asset) {
@@ -96,20 +117,26 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
           }
         }
       }
-      
+
       if (status.validation_status === "confirmed" && status.name) {
         setStep("profile");
       } else {
         setStep("watching");
       }
+      return true;
     } catch {
-      localStorage.removeItem("crypto_payment_id");
+      try {
+        localStorage.removeItem("crypto_payment_id");
+      } catch {
+        /* ignore storage errors */
+      }
+      return false;
     }
   }, []);
 
   const startPolling = useCallback((id: string) => {
     if (pollInterval.current) clearInterval(pollInterval.current);
-    
+
     const poll = async () => {
       try {
         const status = await bidApi<PaymentStatus>(
@@ -124,8 +151,13 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
             clearInterval(pollInterval.current);
             pollInterval.current = null;
           }
-          if (profileSaved && onComplete) {
-            setTimeout(onComplete, 2000);
+          if (profileSavedRef.current && onCompleteRef.current) {
+            try {
+              localStorage.removeItem("crypto_payment_id");
+            } catch {
+              /* ignore */
+            }
+            scheduleTimeout(() => onCompleteRef.current?.(), 2000);
           }
         } else if (status.validation_status === "rejected" || status.validation_status === "failed") {
           if (pollInterval.current) {
@@ -134,13 +166,20 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
           }
         }
       } catch (e) {
+        const status = (e as Error & { status?: number }).status;
+        if (status === 404 || status === 401) {
+          if (pollInterval.current) {
+            clearInterval(pollInterval.current);
+            pollInterval.current = null;
+          }
+        }
         console.error("Polling error:", e);
       }
     };
 
     void poll();
     pollInterval.current = window.setInterval(poll, 10000);
-  }, [onComplete, profileSaved]);
+  }, [scheduleTimeout]);
 
   useEffect(() => {
     async function fetchConfig() {
@@ -149,12 +188,17 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
         setConfig(data);
 
         const urlParams = new URLSearchParams(window.location.search);
-        const paymentId = urlParams.get("payment") || localStorage.getItem("crypto_payment_id");
-        
+        let storedPaymentId: string | null = null;
+        try {
+          storedPaymentId = localStorage.getItem("crypto_payment_id");
+        } catch {
+          storedPaymentId = null;
+        }
+        const paymentId = urlParams.get("payment") || storedPaymentId;
+
         if (paymentId) {
-          void resumePayment(paymentId, data).then(() => {
-            startPolling(paymentId);
-          });
+          const ok = await resumePayment(paymentId, data);
+          if (ok) startPolling(paymentId);
         }
       } catch (e) {
         setError((e as Error).message);
@@ -202,8 +246,9 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const logoId = await uploadLogo();
-      
+      const uploadedLogoId = await uploadLogo();
+      const logoId = uploadedLogoId ?? profile.logoAssetId ?? null;
+
       await bidApi(`/crypto-sponsors/payments/${paymentStatus.id}/profile`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -213,13 +258,18 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
           logo_asset_id: logoId,
         }),
       });
-      
+
       setProfile({ ...profile, logoAssetId: logoId });
       setProfileSaved(true);
       GA4Events.profileSave();
-      
-      if (paymentStatus.validation_status === "confirmed" && onComplete) {
-        setTimeout(onComplete, 1500);
+
+      if (paymentStatus.validation_status === "confirmed" && onCompleteRef.current) {
+        try {
+          localStorage.removeItem("crypto_payment_id");
+        } catch {
+          /* ignore */
+        }
+        scheduleTimeout(() => onCompleteRef.current?.(), 1500);
       }
     } catch (e) {
       setError((e as Error).message);
@@ -512,7 +562,7 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
               <p className="crypto-amount">
                 ${selectedAsset.minUsd.toFixed(2)} USD
                 <small>
-                  {selectedAsset.type === "BTC" && config && (
+                  {selectedAsset.type === "BTC" && config && parseFloat(config.btcPriceUsd) > 0 && (
                     <>≈ {Math.ceil((selectedAsset.minUsd / parseFloat(config.btcPriceUsd)) * 100_000_000).toLocaleString()} sats @ ${parseFloat(config.btcPriceUsd).toLocaleString()}/BTC</>
                   )}
                   {selectedAsset.type === "USDT_TRC20" && <>≈ {selectedAsset.minUsd.toFixed(2)} USDT</>}
@@ -577,8 +627,12 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
               </button>
             </div>
 
-            <details className="crypto-advanced-toggle">
-              <summary onClick={(e) => { e.preventDefault(); setShowAdvanced(!showAdvanced); }}>
+            <details
+              className="crypto-advanced-toggle"
+              open={showAdvanced}
+              onToggle={(e) => setShowAdvanced(e.currentTarget.open)}
+            >
+              <summary>
                 Advanced: Paste transaction ID
               </summary>
               {showAdvanced && (
@@ -700,7 +754,15 @@ export function CryptoClaimFlow({ onComplete }: { onComplete?: () => void }) {
                 type="button"
                 className="crypto-back-button"
                 onClick={() => {
-                  setStep("payment");
+                  try {
+                    localStorage.removeItem("crypto_payment_id");
+                  } catch {
+                    /* ignore */
+                  }
+                  const nextUrl = new URL(window.location.href);
+                  nextUrl.searchParams.delete("payment");
+                  window.history.replaceState({}, "", nextUrl.pathname + nextUrl.search + nextUrl.hash);
+                  setStep(selectedAsset ? "payment" : "asset");
                   setPaymentStatus(null);
                   if (pollInterval.current) {
                     clearInterval(pollInterval.current);

@@ -124,10 +124,13 @@ export function HomePage() {
     if (!formatted || !price) return;
     const delta = formatPercent(price.change24h);
     document.title = `${formatted.exact} (${delta}) · BTC/${currency} | PRICEB.TC`;
+  }, [formatted, price, currency]);
+
+  useEffect(() => {
     return () => {
       document.title = siteContent.home.title;
     };
-  }, [formatted, price, currency]);
+  }, []);
 
   const isIndexMode = price?.method === "vwap" || price?.method === "single-venue-fallback";
   const isFullIndex = price?.method === "vwap" && !price?.degraded;

@@ -31,7 +31,9 @@ export function PaymentDialog({
     let timer: ReturnType<typeof setTimeout>;
     let delay = 2000;
     let notified = false;
+    setCopied(false);
     async function refresh() {
+      let terminal = false;
       try {
         const next = await bidApi<PaymentView>(`/payments/${id}`);
         if (stop) return;
@@ -43,11 +45,17 @@ export function PaymentDialog({
           notified = true;
           onCreditedRef.current();
         }
+        terminal =
+          next.credit_status === "credited" ||
+          next.credit_status === "excluded" ||
+          next.settlement_status === "expired" ||
+          next.settlement_status === "invalid" ||
+          next.creation_status === "failed";
       } catch (e) {
         if (!stop) setError((e as Error).message);
         delay = Math.min(delay * 2, 10000);
       }
-      if (!stop) timer = setTimeout(() => void refresh(), delay);
+      if (!stop && !terminal) timer = setTimeout(() => void refresh(), delay);
     }
     void refresh();
     const clock = setInterval(() => setNow(Date.now()), 1000);

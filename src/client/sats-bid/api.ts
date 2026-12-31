@@ -12,11 +12,25 @@ export async function bidApi<T>(
     credentials: "same-origin",
     headers,
   });
-  const data = await response.json();
-  if (!response.ok)
-    throw new Error(
-      data.error?.message ?? "Sats Bid is temporarily unavailable.",
-    );
+  const text = await response.text();
+  let data: Record<string, unknown> | null = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      data = null;
+    }
+  }
+  if (!response.ok) {
+    const errObj = data?.error as { message?: string } | undefined;
+    const msg =
+      errObj?.message ??
+      (typeof data?.message === "string" ? data.message : null) ??
+      `Sats Bid request failed (${response.status}).`;
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
+  }
   return data as T;
 }
 export function recordEvent(type: string) {
@@ -32,7 +46,8 @@ export interface Entry {
   url: string;
   normalized_domain: string;
   logo_asset_id: string | null;
-  total_usd: string;
+  total_usd?: string;
+  total_sats?: string;
   position?: number;
 }
 export interface CurrentRound {
@@ -92,4 +107,7 @@ export interface PaymentView {
   provider: string;
   server_time: string;
 }
-export const sats = (value: string) => BigInt(value).toLocaleString("en-US");
+export const sats = (value: string | undefined | null) => {
+  if (!value || !/^-?\d+$/.test(value.trim())) return "0";
+  return BigInt(value.trim()).toLocaleString("en-US");
+};

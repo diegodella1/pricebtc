@@ -19,7 +19,7 @@ export async function probeLocalHealthz(
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       headers: { accept: "application/json" },
     });
-    return Number.isInteger(response.status);
+    return response.status >= 200 && response.status < 500;
   } catch {
     return false;
   }

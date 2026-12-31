@@ -301,9 +301,12 @@ export async function registerBidRoutes(
         .parse(request.body),
     );
   });
-  app.patch(`${prefix}/participants/me`, async (request, reply) =>
-    service.profile(
-      await session(request, reply),
+  app.patch(`${prefix}/participants/me`, async (request, reply) => {
+    const id = await session(request, reply);
+    await quota(`profile:${id}`, 20, 600, reply);
+    await quota(`profile-ip:${request.ip}`, 40, 600, reply);
+    return service.profile(
+      id,
       z
         .object({
           name: z.string(),
@@ -313,8 +316,8 @@ export async function registerBidRoutes(
         })
         .parse(request.body),
       true,
-    ),
-  );
+    );
+  });
   app.get(`${prefix}/participants/me`, async (request, reply) => {
     if (!request.cookies[authCookie])
       return { participant: null, payment: null };
@@ -396,13 +399,19 @@ export async function registerBidRoutes(
     return { id: payment.id, creation_status: payment.creation_status };
   });
   app.get(`${prefix}/payments/:id`, async (request, reply) => {
-    const payment = await service.payment(
-      uuid.parse((request.params as { id: string }).id),
-    );
-    let owned = false;
+    const id = uuid.parse((request.params as { id: string }).id);
+    if (!request.cookies[authCookie] && !request.cookies[adminCookie]) {
+      publicQuota(request.ip, reply);
+      throw new BidError("NOT_FOUND", "Payment not found.", 404);
+    }
+    let owner: string | null = null;
     if (request.cookies[authCookie]) {
-      const owner = await session(request, reply);
+      owner = await session(request, reply);
       await quota(`private:${owner}`, 60, 60, reply);
+    }
+    const payment = await service.payment(id);
+    let owned = false;
+    if (owner) {
       owned = !!(
         await service.pool.query(
           "SELECT 1 FROM participants WHERE id=$1 AND session_id=$2",
@@ -441,6 +450,7 @@ export async function registerBidRoutes(
     `${prefix}/assets/logo`,
     { bodyLimit: 2 * 1024 * 1024 + 4096 },
     async (request, reply) => {
+      await quota(`upload-ip:${request.ip}`, 15, 3600, reply);
       const owner = await session(request, reply, true);
       await quota(`upload:${owner}`, 10, 3600, reply);
       const file = await request.file();
@@ -467,6 +477,7 @@ export async function registerBidRoutes(
     },
   );
   app.get(`${prefix}/assets/:id`, async (request, reply) => {
+    publicQuota(request.ip, reply);
     const id = uuid.parse((request.params as { id: string }).id);
     const row = (
       await service.pool.query(
@@ -563,6 +574,8 @@ export async function registerBidRoutes(
           "invoice_copied",
           "wallet_open_clicked",
           "top_spot_link_clicked",
+          "strip_sponsor_clicked",
+          "logo_rail_clicked",
         ]),
       })
       .parse(request.body);
@@ -574,5 +587,15 @@ export async function registerBidRoutes(
   });
 
   const { registerCryptoRoutes } = await import("./crypto-routes.js");
-  await registerCryptoRoutes(app, service.pool, service.config, session, quota, csrf, service.clock, getBtcPrice);
+  await registerCryptoRoutes(
+    app,
+    service.pool,
+    service.config,
+    session,
+    quota,
+    csrf,
+    service.clock,
+    getBtcPrice,
+    publicQuota,
+  );
 }

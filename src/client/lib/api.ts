@@ -37,9 +37,11 @@ export function getHistory(
   );
 }
 
-export function getCurrencies(signal?: AbortSignal): Promise<CurrencyInfo[]> {
+export function getCurrencies(): Promise<CurrencyInfo[]> {
   if (!currencyRequest) {
-    const request = IS_STATIC_BUILD ? getStaticCurrencies() : getJson<CurrencyInfo[]>("/api/currencies", signal);
+    // Do not bind the shared singleton request to any single caller's AbortSignal
+    // (React 19 StrictMode aborts mount #1 and would otherwise break mount #2).
+    const request = IS_STATIC_BUILD ? getStaticCurrencies() : getJson<CurrencyInfo[]>("/api/currencies");
     currencyRequest = request.catch((error: unknown) => {
       currencyRequest = null;
       throw error;

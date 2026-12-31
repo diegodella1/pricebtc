@@ -24,10 +24,11 @@ restore_transaction() {
   backup="$(cat "$transaction")" || return 1
   echo "Restoring previous release from $backup"
   sudo -n systemctl stop pricebtc.service || return 1
-  if [ -e "$backup/dist" ] || [ -L "$backup/dist" ]; then
-    # Only remove the symlink created by deployment, never release contents.
+  if [ -L "$backup/dist" ]; then
+    ln -sfn "$(readlink "$backup/dist")" dist || return 1
+  elif [ -e "$backup/dist" ]; then
     if [ -L dist ]; then unlink dist || return 1; fi
-    mv "$backup/dist" dist || return 1
+    cp -a "$backup/dist" dist || return 1
   fi
   sudo -n systemctl start pricebtc.service || return 1
   if [ -f "$backup/worker-active" ]; then sudo -n systemctl restart pricebtc-worker.service || return 1; fi
@@ -52,12 +53,12 @@ mkdir -p "$build_dir" "$backup_dir"
 git archive "$revision" | tar -x -C "$build_dir"
 (
   cd "$build_dir"
-  rtk npm ci
-  rtk npm run typecheck
-  rtk npm run lint
-  rtk npm test
-  rtk npm run test:deployment
-  PRICEBTC_PREVIEW_DIR="$build_dir/output" rtk npm run build:preview
+  npm ci
+  npm run typecheck
+  npm run lint
+  npm test
+  npm run test:deployment
+  PRICEBTC_PREVIEW_DIR="$build_dir/output" npm run build:preview
   if [ "${PRICEBTC_AUTO_DEPLOY:-false}" != true ] && sudo -n /usr/bin/node --env-file=/etc/pricebtc/pricebtc.env -e 'process.exit(process.env.DATABASE_URL ? 0 : 1)'; then
     sudo -n /usr/bin/node --env-file=/etc/pricebtc/pricebtc.env --import tsx scripts/sats-db.ts
   fi
@@ -66,6 +67,7 @@ git archive "$revision" | tar -x -C "$build_dir"
 mv "$build_dir/output" "$release_dir"
 mv "$build_dir/node_modules" "$release_dir/node_modules"
 cp "$build_dir/package.json" "$release_dir/package.json"
+rm -rf "$build_dir"
 printf '%s\n' "$revision" > "$release_dir/REVISION"
 node "$project_dir/scripts/check-release-startup.mjs" "$release_dir"
 if [ "$(git rev-parse HEAD)" != "$revision" ] || [ -n "$(git status --porcelain)" ]; then
@@ -101,4 +103,16 @@ verify https://priceb.tc "$release_dir"
 printf '%s\n' "$(date -u +%FT%TZ)" > "$release_dir/VERIFIED"
 rm "$transaction"
 trap - ERR TERM INT
+
+# Prune old releases & backups (keep latest 5, never deleting the active dist target)
+active_target="$(readlink -f dist 2>/dev/null || true)"
+for old_release in $(ls -1dt "$project_dir/.data/releases"/* 2>/dev/null | tail -n +6); do
+  if [ "$old_release" != "$active_target" ]; then
+    rm -rf "$old_release"
+  fi
+done
+for old_backup in $(ls -1dt "$project_dir/.data/deployment-backups"/* 2>/dev/null | tail -n +6); do
+  rm -rf "$old_backup"
+done
+
 printf 'Published=%s release=%s previous=%s\n' "$revision" "$release_dir" "$backup_dir/dist"

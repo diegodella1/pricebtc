@@ -204,7 +204,13 @@ export function SponsorsPage() {
       {view === "claim" && (
         <CryptoClaimFlow
           onComplete={() => {
-            window.location.href = "/sponsors#board";
+            try {
+              localStorage.removeItem("crypto_payment_id");
+            } catch {
+              /* ignore */
+            }
+            window.history.replaceState({}, "", "/sponsors#board");
+            setView("board");
             void fetchData();
           }}
         />
