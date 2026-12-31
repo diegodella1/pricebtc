@@ -4,6 +4,7 @@ import { CryptoClaimFlow } from "./crypto-claim.js";
 import { WaitlistForm } from "./waitlist-form.js";
 import { bidApi } from "./api.js";
 import { GA4Events } from "../lib/ga4.js";
+import { useAnalytics } from "../hooks/use-analytics.js";
 
 interface CryptoParticipant {
   id: string;
@@ -41,8 +42,9 @@ interface CryptoConfig {
 export function SponsorsPage() {
   const [config, setConfig] = useState<CryptoConfig | null>(null);
   const [leaderboard, setLeaderboard] = useState<CryptoLeaderboard | null>(null);
-  const [view, setView] = useState<"board" | "claim" | "waitlist">("claim");
+  const [view, setView] = useState<"board" | "claim" | "waitlist">("board");
   const [error, setError] = useState("");
+  const { stats } = useAnalytics();
 
   const fetchData = useCallback(async () => {
     try {
@@ -59,53 +61,28 @@ export function SponsorsPage() {
 
   useEffect(() => {
     void fetchData();
-    
-    const hash = window.location.hash;
-    if (hash === "#claim") {
-      setView("claim");
-    } else if (hash === "#board") {
-      setView("board");
-    } else if (hash === "#waitlist") {
-      setView("waitlist");
-    } else {
-      setView("claim");
-    }
-    
-    const handleHashChange = () => {
-      const newHash = window.location.hash;
-      if (newHash === "#claim") {
-        setView("claim");
-      } else if (newHash === "#board") {
-        setView("board");
-      } else if (newHash === "#waitlist") {
-        setView("waitlist");
-      } else {
-        setView("claim");
-      }
+
+    const syncFromHash = () => {
+      const hash = window.location.hash;
+      if (hash === "#claim") setView("claim");
+      else if (hash === "#waitlist") setView("waitlist");
+      else setView("board");
     };
-    
-    window.addEventListener("hashchange", handleHashChange);
-    return () => window.removeEventListener("hashchange", handleHashChange);
+    syncFromHash();
+
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
   }, [fetchData]);
 
   useEffect(() => {
     if (!config) return;
     const hasCrypto = config.enabled && config.assets.length > 0;
-    
-    if (hasCrypto) {
-      const hash = window.location.hash;
-      
-      if (!hash || hash === "") {
-        window.location.replace("#claim");
-        return;
-      }
-      
-      if (hash === "#waitlist") {
-        window.location.replace("#claim");
-        return;
-      }
+
+    if (hasCrypto && window.location.hash === "#waitlist") {
+      window.location.replace("#claim");
+      return;
     }
-    
+
     if (view === "board") {
       GA4Events.sponsorsView();
     } else if (view === "claim") {
@@ -135,13 +112,20 @@ export function SponsorsPage() {
       {view === "board" && (
         <>
           <p className="bid-intro">
-            Support PRICEB.TC. Rank in the Top 21 by cumulative USD contributions. Anyone can outbid you anytime.
+            Put your brand beside the live Bitcoin price on <strong>priceb.tc</strong> and inside the <strong>/terminal</strong> top bar. Top 21 sponsors rank by cumulative USD — outbid anytime with crypto.
           </p>
+
+          <div className="bid-placements-strip" aria-label="Sponsor placements">
+            <div><strong>#01 Hero</strong><span>Homepage card + /terminal sponsor chip</span></div>
+            <div><strong>#02 Strip</strong><span>Right rail beside live BTC chart</span></div>
+            <div><strong>#03–#07 Rail</strong><span>Logo rail below the converter</span></div>
+            <div><strong>Reach</strong><span>{stats && Number.isFinite(stats.visitors) ? `${stats.visitors.toLocaleString()} visitors / 30d` : "Live organic BTC audience"}</span></div>
+          </div>
 
           {hasCryptoAddresses && (
             <div className="bid-cta-section">
               <a href="#claim" className="bid-cta-primary">
-                Claim a spot →
+                {leaderboard && leaderboard.participants.length > 0 ? "Claim or outbid a spot →" : "Claim spot #01 →"}
               </a>
             </div>
           )}

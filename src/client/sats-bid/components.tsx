@@ -89,7 +89,7 @@ export function Ranking({
   unit?: "usd" | "sats";
 }) {
   const LEADERBOARD_SIZE = 21;
-  const emptySlots = Math.max(0, LEADERBOARD_SIZE - entries.length);
+  const nextOpenPosition = entries.length < LEADERBOARD_SIZE ? entries.length + 1 : null;
 
   const formatUsd = (totalUsd?: string) => {
     const num = parseFloat(totalUsd ?? "");
@@ -125,19 +125,23 @@ export function Ranking({
           </li>
         );
       })}
-      {Array.from({ length: emptySlots }, (_, i) => (
-        <li key={`empty-${i}`} className="bid-empty-slot">
+      {nextOpenPosition !== null && (
+        <li key={`open-${nextOpenPosition}`} className="bid-empty-slot">
           <span className="bid-rank">
-            {String(entries.length + i + 1).padStart(2, "0")}
+            {String(nextOpenPosition).padStart(2, "0")}
           </span>
           <div className="bid-entry-copy">
-            <p>Open — claim this spot</p>
+            <p>
+              {nextOpenPosition === 1
+                ? "Spot #01 is open — claim hero placement on / and /terminal"
+                : `Spots #${String(nextOpenPosition).padStart(2, "0")}–#21 open — claim your place`}
+            </p>
           </div>
           <a href="/sponsors#claim" className="bid-claim-button">
-            {cryptoEnabled ? "Claim this spot →" : "Join waitlist →"}
+            {cryptoEnabled ? `Claim #${String(nextOpenPosition).padStart(2, "0")} →` : "Join waitlist →"}
           </a>
         </li>
-      ))}
+      )}
     </ol>
   );
 }

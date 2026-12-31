@@ -152,7 +152,7 @@ function registerResponsePolicies(app: FastifyInstance): void {
       return reply.redirect(`/methodology${url.search}`, 301);
     }
 
-    if (normalized === "/terminal") {
+    if (normalized === "/price") {
       return reply.redirect(`/${url.search}`, 308);
     }
     
@@ -165,7 +165,7 @@ function registerResponsePolicies(app: FastifyInstance): void {
     const rawPath = request.url.split("?", 1)[0] ?? "/";
     const path = rawPath.replace(/\/+$/, "") || "/";
     const isRenderer = path === "/embed" || path === "/overlay";
-    const isTerminal = path === "/" || path === "/terminal";
+    const isTerminal = path === "/terminal";
     const isAdmin = path === "/admin";
     const framePolicy = isRenderer ? "*" : "'none'";
     const frameSrcPolicy = isTerminal ? " frame-src https://www.youtube-nocookie.com https://www.youtube.com;" : "";
@@ -378,7 +378,7 @@ function registerApplicationRoutes(app: FastifyInstance, options: BuildAppOption
     reply
       .header("Cache-Control", "no-store")
       .header("X-Robots-Tag", "noindex, follow")
-      .header("Link", '<https://priceb.tc/>; rel="canonical"')
+      .header("Link", '<https://priceb.tc/terminal>; rel="canonical"')
       .type("text/markdown; charset=utf-8");
     return `${lines.join("\n")}\n`;
   });
@@ -681,7 +681,7 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
   const documents = new Map([
     ...seoPages.guides.map(guide => [guide.path, `${guide.path.slice(1)}/index.html`] as [string, string]),
     ["/", "index.html"],
-    ["/price", "price/index.html"],
+    ["/terminal", "terminal/index.html"],
     ["/about", "about/index.html"],
     ["/faq", "faq/index.html"],
     ["/studio", "studio/index.html"],
@@ -709,6 +709,19 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
         const currency = typeof query.currency === "string" && /^[A-Z]{3}$/.test(query.currency.toUpperCase()) && options.fx.supportsCurrency(query.currency.toUpperCase()) ? query.currency.toUpperCase() : "USD";
 
         const price = readObservation(options, currency);
+        reply.header("Cache-Control", "no-store").type("text/html; charset=utf-8");
+        let html = await template;
+        html = html.replace("<!--PRICE_SNAPSHOT-->", () => renderPriceSnapshot(price));
+        html = injectOgMeta(html, price, currency, "spot");
+        return html;
+      }
+      if (route === "/terminal") {
+        const template = readTemplate(filename);
+
+        const query = request.query as Record<string, unknown>;
+        const currency = typeof query.currency === "string" && /^[A-Z]{3}$/.test(query.currency.toUpperCase()) && options.fx.supportsCurrency(query.currency.toUpperCase()) ? query.currency.toUpperCase() : "USD";
+
+        const price = readObservation(options, currency);
         let timer: NodeJS.Timeout | undefined;
         const snap = await Promise.race([
           terminalService.getSnapshot().catch(() => null),
@@ -723,19 +736,6 @@ function registerFrontend(app: FastifyInstance, options: BuildAppOptions, termin
         html = html.replace("<!--PRICE_SNAPSHOT-->", () => renderPriceSnapshot(price));
         html = html.replace("<!--TERMINAL_SNAPSHOT-->", () => renderTerminalSnapshot(price, snap));
         html = injectOgMeta(html, price, currency, "terminal");
-        return html;
-      }
-      if (route === "/price") {
-        const template = readTemplate(filename);
-
-        const query = request.query as Record<string, unknown>;
-        const currency = typeof query.currency === "string" && /^[A-Z]{3}$/.test(query.currency.toUpperCase()) && options.fx.supportsCurrency(query.currency.toUpperCase()) ? query.currency.toUpperCase() : "USD";
-
-        const price = readObservation(options, currency);
-        reply.header("Cache-Control", "no-store").type("text/html; charset=utf-8");
-        let html = await template;
-        html = html.replace("<!--PRICE_SNAPSHOT-->", () => renderPriceSnapshot(price));
-        html = injectOgMeta(html, price, currency, "spot");
         return html;
       }
       if (["/leaderboard", "/history"].includes(route)) reply.header("X-Robots-Tag", "noindex, follow");

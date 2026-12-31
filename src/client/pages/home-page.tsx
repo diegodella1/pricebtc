@@ -325,16 +325,16 @@ export function HomePage() {
           </div>
         </div>
         <BtcConverter price={numericPrice} currency={currency} />
-        <section className="free-util" aria-label="Free Bitcoin terminal, overlay and embed">
+        <section className="free-util" aria-label="Go deeper with Terminal or Creator Studio">
           <div className="free-util__content">
-            <p className="free-util__eyebrow">Free utilities · no account</p>
-            <p className="free-util__title">Open the full Bitcoin &amp; Macro Terminal — or embed on your stream</p>
-            <p className="free-util__desc">Draggable Bloomberg-style dashboard (order book, mempool fees, gold, oil, S&amp;P 500, GDP &amp; live TV) plus free OBS overlays.</p>
+            <p className="free-util__eyebrow">Go deeper · zero account</p>
+            <p className="free-util__title">Need more depth? Open the Terminal — or build a stream overlay</p>
+            <p className="free-util__desc">Order book, Coinbase Premium, mempool fees, Polymarket odds, corporate BTC treasuries &amp; macro desks in /terminal — plus transparent OBS overlays and website embeds in /studio.</p>
           </div>
           <div className="free-util__links">
-            <a className="btn-loop" href="/">Open Terminal →</a>
-            <a className="quiet" href="/studio?mode=overlay">OBS Studio</a>
-            <a className="quiet" href="/bitcoin-price-widget">Embed widget</a>
+            <a className="btn-loop" href="/terminal">Open Terminal →</a>
+            <a className="quiet" href="/studio?mode=overlay">Creator Studio</a>
+            <a className="quiet" href="/api">Free API</a>
           </div>
         </section>
         <div className="logo-rail-head">

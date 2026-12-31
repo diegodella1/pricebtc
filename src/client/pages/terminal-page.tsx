@@ -7,6 +7,7 @@ import { PriceAlertControl } from "../components/price-alert-control.js";
 import { CurrencyChips } from "../components/currency-chips.js";
 import { useCurrencies, useLivePrice, usePriceHistory } from "../hooks/use-market.js";
 import { useSymbolChart, useTerminalData, useTerminalFlow, useTerminalTv } from "../hooks/use-terminal.js";
+import { IS_STATIC_BUILD } from "../lib/api.js";
 import { formatPercent, formatPrice, formatRelativeTime } from "../lib/format.js";
 import { getMarketTelemetry } from "../lib/market-telemetry.js";
 import {
@@ -277,7 +278,7 @@ const TERMINAL_FAQ = [
   },
   {
     q: "Is this Bitcoin finance terminal really free with no account?",
-    a: "Yes. All 19 terminal panels (including Interactive Multi-Symbol Chart, Market Heatmap, Stocks & Watchlist, Forex Cross-Rates Matrix, Nasdaq Earnings & IPOs, Financial Newswires, Live Financial TV, Prediction Markets, BTC Treasuries & Spot ETFs, Cyber/AI Threats & Hacks, Geopolitics & Trade Routes, and 190+ Countries Macro), custom drag-and-drop Bento layouts, USD/BTC/SATS quoting, presets, price alerts, and the underlying JSON endpoints (/api/terminal, /api/terminal/flow, /api/terminal/chart, /api/terminal/tv) are free with no sign-up or paywall.",
+    a: "Yes. All 23 terminal panels (including Interactive Multi-Symbol Chart, Market Heatmap, Digital Credit, SEC EDGAR Filings, FRED US Macro, BTC Options, Stocks & Watchlist, Forex Cross-Rates Matrix, Nasdaq Earnings & IPOs, Financial Newswires, Live Financial TV, Prediction Markets, BTC Treasuries & Spot ETFs, Cyber/AI Threats & Hacks, Geopolitics & Trade Routes, and 190+ Countries Macro), custom drag-and-drop Bento layouts, USD/BTC/SATS quoting, presets, price alerts, and the underlying JSON endpoints (/api/terminal, /api/terminal/flow, /api/terminal/chart, /api/terminal/tv) are free with no sign-up or paywall.",
   },
   {
     q: "How do drag-and-drop and auto-resizing windows work?",
@@ -392,10 +393,10 @@ function parseInitialLayout(): { preset: PresetId | "custom"; autoFit: boolean; 
       /* Fallback to default preset */
     }
     if (urlUnit || urlSkin) {
-      return { preset: "full", autoFit: true, quoteUnit: parseQuoteUnit(urlUnit), skin: parseSkin(urlSkin), panels: PRESETS.full.panels };
+      return { preset: "btc-std", autoFit: true, quoteUnit: parseQuoteUnit(urlUnit), skin: parseSkin(urlSkin), panels: PRESETS["btc-std"].panels };
     }
   }
-  return { preset: "full", autoFit: true, quoteUnit: "usd", skin: "dark", panels: PRESETS.full.panels };
+  return { preset: "btc-std", autoFit: true, quoteUnit: "usd", skin: "dark", panels: PRESETS["btc-std"].panels };
 }
 
 function parseYoutubeCustom(input: string): string | null {
@@ -451,6 +452,21 @@ export function TerminalPage() {
     return [];
   });
   const [worldClocks, setWorldClocks] = useState(() => getWorldMarketClocks());
+  const [topSponsor, setTopSponsor] = useState<{ name: string; url: string } | null>(null);
+
+  useEffect(() => {
+    if (IS_STATIC_BUILD) return;
+    const controller = new AbortController();
+    void fetch("/api/sats-bid/crypto-sponsors/leaderboard?limit=1", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { leader?: { name?: string; url?: string } | null } | null) => {
+        if (!controller.signal.aborted && data?.leader?.name && data.leader.url) {
+          setTopSponsor({ name: data.leader.name, url: data.leader.url });
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
   const [dcFilter, setDcFilter] = useState<"all" | "preferred" | "equity">("all");
   const [secFilingFilter, setSecFilingFilter] = useState<"all" | "btc-treasury" | "8-K" | "big-tech">("all");
   const [macroTab, setMacroTab] = useState<"fred" | "fomc">("fred");
@@ -3326,6 +3342,25 @@ export function TerminalPage() {
             <span className="terminal-badge" title={syncClockLabel ? `Last feed sync ${syncClockLabel}` : "Live SSE feed"}>
               {live ? "● LIVE" : "SYNC"}
             </span>
+            {!IS_STATIC_BUILD && (
+              topSponsor ? (
+                <a
+                  className="terminal-sponsor-chip"
+                  href={topSponsor.url}
+                  target="_blank"
+                  rel="sponsored ugc noopener noreferrer"
+                  title={`Sponsored by ${topSponsor.name}`}
+                >
+                  <span>SPONSOR</span>
+                  <strong>{topSponsor.name} ↗</strong>
+                </a>
+              ) : (
+                <a className="terminal-sponsor-chip terminal-sponsor-chip--open" href="/sponsors" title="Sponsor PRICEB.TC across / and /terminal">
+                  <span>SPONSOR #01</span>
+                  <strong>Claim →</strong>
+                </a>
+              )
+            )}
             <div className="terminal-presets" role="group" aria-label="Workspace presets">
               {QUICK_BAR_PRESETS.map(({ id: key, shortLabel }, idx) => (
                 <button
@@ -3985,7 +4020,7 @@ export function TerminalPage() {
             <div className="pwa-sheet__section">
               <span className="pwa-sheet__label">Navigate</span>
               <div className="pwa-sheet__links">
-                <a href="/price">BTC Spot &amp; Top 21 Sponsors</a>
+                <a href="/">BTC Spot &amp; Top 21 Sponsors</a>
                 <a href="/studio?mode=overlay">OBS &amp; Embed Studio</a>
                 <a href="/price-history">Daily BTC Price History</a>
                 <a href="/sponsors#claim">Claim Sponsor Spot</a>

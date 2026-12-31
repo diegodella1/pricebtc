@@ -13,12 +13,12 @@ const seoPages = JSON.parse(await readFile(join(projectRoot, "src/shared/seo-pag
 const faq = JSON.parse(await readFile(join(projectRoot, "src/shared/faq.json"), "utf8"));
 const guideLinks = seoPages.guides.map(g => `<a href="${g.path}">${escapeHtml(g.heading)}</a>`).join(" · ");
 const TERMINAL_GUIDE_CTAS = {
-  "/bitcoin-bloomberg-terminal": { href: "/", label: "Open Free 19-Panel Bitcoin Terminal →" },
-  "/free-bloomberg-terminal-alternative": { href: "/?skin=bloom", label: "Launch Free Bloom Amber Terminal →" },
-  "/crypto-stock-market-heatmap": { href: "/?preset=equities", label: "Open Live Market Heatmap & Chart Desk →" },
-  "/bitcoin-corporate-treasuries": { href: "/?preset=core", label: "Open Corporate BTC Treasuries & ETFs →" },
-  "/price-gold-stocks-in-satoshis": { href: "/?unit=sats", label: "Open Terminal Priced in Satoshis (SATS) →" },
-  "/maritime-trade-chokepoints": { href: "/?preset=macro", label: "Open Live Geopolitics & Chokepoints Monitor →" },
+  "/bitcoin-bloomberg-terminal": { href: "/terminal", label: "Open Free 23-Panel Bitcoin Terminal →" },
+  "/free-bloomberg-terminal-alternative": { href: "/terminal?skin=bloom", label: "Launch Free Bloom Amber Terminal →" },
+  "/crypto-stock-market-heatmap": { href: "/terminal?preset=equities", label: "Open Live Market Heatmap & Chart Desk →" },
+  "/bitcoin-corporate-treasuries": { href: "/terminal?preset=btc-std", label: "Open Corporate BTC Treasuries & ETFs →" },
+  "/price-gold-stocks-in-satoshis": { href: "/terminal?unit=sats", label: "Open Terminal Priced in Satoshis (SATS) →" },
+  "/maritime-trade-chokepoints": { href: "/terminal?preset=macro", label: "Open Live Geopolitics & Chokepoints Monitor →" },
 };
 
 const BLOOMBERG_COMPARISON_TABLE = `<section aria-label="Terminal comparison table"><h2>Feature &amp; Cost Comparison</h2><div style="overflow-x:auto"><table><thead><tr><th>Feature</th><th>PRICEB.TC Terminal</th><th>Bloomberg Terminal</th><th>Koyfin</th><th>TradingView</th></tr></thead><tbody><tr><td>Price</td><td><strong>$0 Free Forever</strong></td><td>~$24,000–$28,000/yr</td><td>$0–$948/yr</td><td>$0–$720/yr</td></tr><tr><td>Account / Login Required</td><td><strong>No (Zero Login)</strong></td><td>Institutional contract</td><td>Yes</td><td>Yes</td></tr><tr><td>Keyboard Command Palette (Ctrl+K)</td><td><strong>Yes (19 mnemonics + DES)</strong></td><td>Yes</td><td>Limited</td><td>Search only</td></tr><tr><td>Global USD / BTC / SATS Quoting</td><td><strong>Yes (1-click global)</strong></td><td>No</td><td>No</td><td>Manual formula</td></tr><tr><td>Polymarket Odds + BTC Treasuries</td><td><strong>Yes (Live built-in)</strong></td><td>Partial / separate</td><td>No</td><td>No</td></tr><tr><td>Market Heatmap + Forex + Earnings/IPOs</td><td><strong>Yes (Zero-scroll Bento)</strong></td><td>Yes</td><td>Paid tiers</td><td>Separate tabs</td></tr><tr><td>Maritime Chokepoints + CISA KEV Cyber</td><td><strong>Yes (Live RSS + KEV)</strong></td><td>Enterprise feeds</td><td>No</td><td>No</td></tr><tr><td>Open Zero-Key JSON / Markdown / OpenAPI</td><td><strong>Yes (/api/terminal, /terminal.md, /openapi.json)</strong></td><td>Enterprise license</td><td>No</td><td>No</td></tr><tr><td>Installable Mobile &amp; Desktop PWA</td><td><strong>Yes (iOS, Android, Desktop)</strong></td><td>Separate app</td><td>Web / mobile</td><td>Yes</td></tr></tbody></table></div></section>`;
@@ -35,7 +35,7 @@ function guideMarkup(guide) {
   const claimBlock = (guide.path === "/bitcoin-price-widget" || guide.path === "/bitcoin-obs-overlay") 
     ? claimBlockMarkup(true, studioMode) 
     : "";
-  return `<div class="public-site">${publicHeaderMarkup()}<main id="main-content" class="public-main guide-content"><nav aria-label="Breadcrumb"><a href="/">Home</a> / Guide</nav><article><h1>${escapeHtml(guide.heading)}</h1><p>${escapeHtml(guide.description)}</p>${terminalCta}${comparisonTable}${guide.sections.map(([h,p]) => `<section><h2>${escapeHtml(h)}</h2><p>${escapeHtml(p)}</p></section>${h === "A working starting point" ? example : ""}`).join("")}${api}${claimBlock}</article><nav aria-label="Related guides"><a href="/">PRICEB.TC Terminal</a> · ${guideLinks}</nav></main><footer class="public-footer"><a href="/">Terminal</a><a href="/price">BTC Spot</a><a href="/about">About</a><a href="/faq">FAQ</a><a href="/rules">Sponsor rules</a><a href="mailto:${siteContent.contactEmail}">Contact</a></footer></div>`;
+  return `<div class="public-site">${publicHeaderMarkup()}<main id="main-content" class="public-main guide-content"><nav aria-label="Breadcrumb"><a href="/">Home</a> / Guide</nav><article><h1>${escapeHtml(guide.heading)}</h1><p>${escapeHtml(guide.description)}</p>${terminalCta}${comparisonTable}${guide.sections.map(([h,p]) => `<section><h2>${escapeHtml(h)}</h2><p>${escapeHtml(p)}</p></section>${h === "A working starting point" ? example : ""}`).join("")}${api}${claimBlock}</article><nav aria-label="Related guides"><a href="/terminal">PRICEB.TC Terminal</a> · ${guideLinks}</nav></main><footer class="public-footer"><a href="/">BTC Spot</a><a href="/terminal">Terminal</a><a href="/about">About</a><a href="/faq">FAQ</a><a href="/rules">Sponsor rules</a><a href="mailto:${siteContent.contactEmail}">Contact</a></footer></div>`;
 }
 
 function escapeHtml(value) {
@@ -112,10 +112,10 @@ function replaceHead(html, metadata) {
     if (value) next = next.replace("</head>", `<meta name="${name}" content="${escapeHtml(value)}" /></head>`);
   }
   if (metadata.canonical === `${origin}/`) {
-    next = next.replace("</head>", `<link rel="alternate" type="text/markdown" href="${origin}/terminal.md" /><link rel="alternate" type="text/markdown" href="${origin}/bitcoin-price.md" /></head>`);
-  }
-  if (metadata.canonical === `${origin}/price`) {
     next = next.replace("</head>", `<link rel="alternate" type="text/markdown" href="${origin}/bitcoin-price.md" /></head>`);
+  }
+  if (metadata.canonical === `${origin}/terminal`) {
+    next = next.replace("</head>", `<link rel="alternate" type="text/markdown" href="${origin}/terminal.md" /></head>`);
   }
   const structuredData = metadata.structuredData
     ? `<script id="structured-data" type="application/ld+json">${JSON.stringify(metadata.structuredData).replaceAll("<", "\\u003c")}</script>`
@@ -137,7 +137,7 @@ function brandMarkup() {
 }
 
 function publicHeaderMarkup() {
-  return `<header class="public-header site-header">${brandMarkup()}<nav aria-label="Primary navigation"><a href="/price">Price</a><a href="/sponsors#claim">Sponsors</a><a href="/api">API</a><a class="header-nav-studio" href="/studio">Studio</a></nav><a class="header-quiet" href="/sponsors#claim">Claim</a></header>`;
+  return `<header class="public-header site-header">${brandMarkup()}<nav aria-label="Primary navigation"><a href="/">Price</a><a class="header-nav-terminal" href="/terminal">Terminal</a><a class="header-nav-studio" href="/studio">Studio</a><a href="/api">API</a><a href="/sponsors">Sponsors</a></nav><a class="header-quiet" href="/sponsors#claim">Claim</a></header>`;
 }
 
 function claimBlockMarkup(includeTertiaryStudio = false, studioMode = "embed") {
@@ -150,11 +150,11 @@ function claimBlockMarkup(includeTertiaryStudio = false, studioMode = "embed") {
 function homeFallback() {
   return `<div class="public-site static-fallback">
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <header class="public-header site-header">${brandMarkup()}<nav aria-label="Primary navigation"><a href="/price">Price</a><a href="/sponsors#claim">Sponsors</a><a href="/api">API</a><a class="header-nav-studio" href="/studio">Studio</a></nav><a class="header-quiet" href="/sponsors#claim">Claim</a></header>
+    ${publicHeaderMarkup()}
     <main id="main-content" class="public-main">
-      <section class="price-section" id="market"><div class="market-toolbar"><h1>Bitcoin price now</h1><span class="feed-state">Latest observation</span></div><div class="price-sponsor-grid"><div class="price-primary"><!--PRICE_SNAPSHOT--></div><aside id="bid-top-slot" aria-label="Sponsor space"><div class="sponsor-loading">Sponsor space<br /><span>Availability loads with JavaScript</span></div></aside></div><section class="free-util" aria-label="Free Bitcoin overlay and embed"><div class="free-util__content"><p class="free-util__eyebrow">Free · no account</p><p class="free-util__title">Free BTC overlay &amp; embed for streams</p><p class="free-util__desc">Same live PRICEB.TC observation — drop into OBS or any site. Sponsorship is separate Soft-OPEN crypto.</p></div><div class="free-util__links"><a href="/bitcoin-obs-overlay">OBS overlay →</a><a href="/bitcoin-price-widget">Price widget / embed →</a></div></section><p class="observation-description">${escapeHtml(siteContent.home.observationDescription)} <a href="/api">Bitcoin Price API</a> · <a href="/methodology">Price source and methodology</a></p><div class="market-history"><div class="history-toolbar"><h2>Price history</h2><div class="pill-controls"><button type="button" aria-pressed="false" disabled>1H</button><button type="button" aria-pressed="true" disabled>24H</button><button type="button" aria-pressed="false" disabled>7D</button></div></div><div class="hero__chart"><p class="public-notice">Enable JavaScript for the live chart and automatic price updates.</p></div><div class="history-summary"><span>24H WINDOW</span><span>High —</span><span>Low —</span><span>Change —</span></div><details class="feed-details"><summary>About this price</summary><p>${escapeHtml(siteContent.home.priceExplanation)}</p></details></div></section>
-      <section class="public-section" id="data"><h2>Simple tools. Clear sources.</h2><p>BTC/USD follows Coinbase Exchange trades. Other currencies use indicative daily rates from ExchangeRate-API.</p><p>Explore the <a href="/">Free Bitcoin Bloomberg Terminal</a> (19 live panels: Market Heatmap, Interactive Multi-Symbol Chart, Watchlist, Forex, Commodities Futures, Earnings &amp; IPOs, Benzinga/Motley Fool newswires, Polymarket odds, corporate BTC treasuries, geopolitics, and 190+ countries macro) — zero account required.</p></section>
-    <nav aria-label="Bitcoin guides"><a href="/">PRICEB.TC Terminal</a> · ${guideLinks}</nav></main><footer class="public-footer"><a href="/">Terminal</a><a href="/about">About</a><a href="/faq">FAQ</a><p>PRICEB.TC · Bitcoin, in view.</p><p>Indicative market data · Not financial advice</p><a href="mailto:${escapeHtml(siteContent.contactEmail)}">${escapeHtml(siteContent.contactEmail)}</a></footer>
+      <section class="price-section" id="market"><div class="market-toolbar"><h1>Bitcoin price now</h1><span class="feed-state">Latest observation</span></div><div class="price-sponsor-grid"><div class="price-primary"><!--PRICE_SNAPSHOT--></div><aside id="bid-top-slot" aria-label="Sponsor space"><div class="sponsor-loading">Sponsor space<br /><span>Availability loads with JavaScript</span></div></aside></div><section class="free-util" aria-label="Go deeper with Terminal, Studio and API"><div class="free-util__content"><p class="free-util__eyebrow">Free · no account</p><p class="free-util__title">Need deeper market context, OBS overlays, or raw JSON?</p><p class="free-util__desc">Open the 23-panel Bitcoin Terminal, build a transparent OBS overlay or website embed in Studio, or read our zero-key API.</p></div><div class="free-util__links"><a href="/terminal">Open Terminal →</a><a href="/studio?mode=overlay">Creator Studio</a><a href="/api">Free API</a></div></section><p class="observation-description">${escapeHtml(siteContent.home.observationDescription)} <a href="/api">Bitcoin Price API</a> · <a href="/methodology">Price source and methodology</a></p><div class="market-history"><div class="history-toolbar"><h2>Price history</h2><div class="pill-controls"><button type="button" aria-pressed="false" disabled>1H</button><button type="button" aria-pressed="true" disabled>24H</button><button type="button" aria-pressed="false" disabled>7D</button></div></div><div class="hero__chart"><p class="public-notice">Enable JavaScript for the live chart and automatic price updates.</p></div><div class="history-summary"><span>24H WINDOW</span><span>High —</span><span>Low —</span><span>Change —</span></div><details class="feed-details"><summary>About this price</summary><p>${escapeHtml(siteContent.home.priceExplanation)}</p></details></div></section>
+      <section class="public-section" id="data"><h2>Simple tools. Clear sources.</h2><p>BTC/USD follows Coinbase Exchange and Binance trades. Other currencies use indicative daily rates from ExchangeRate-API.</p><p>Explore the <a href="/terminal">Free Bitcoin Bloomberg Terminal</a> (23 live panels: Market Heatmap, Interactive Multi-Symbol Chart, Watchlist, Forex, Commodities Futures, Earnings &amp; IPOs, Benzinga/Motley Fool newswires, Polymarket odds, corporate BTC treasuries, geopolitics, and 190+ countries macro) — zero account required.</p></section>
+    <nav aria-label="Bitcoin guides"><a href="/terminal">PRICEB.TC Terminal</a> · ${guideLinks}</nav></main><footer class="public-footer"><a href="/terminal">Terminal</a><a href="/about">About</a><a href="/faq">FAQ</a><p>PRICEB.TC · Bitcoin, in view.</p><p>Indicative market data · Not financial advice</p><a href="mailto:${escapeHtml(siteContent.contactEmail)}">${escapeHtml(siteContent.contactEmail)}</a></footer>
   </div>`;
 }
 
@@ -165,7 +165,7 @@ function faqPage() {
     <main id="main-content" class="public-main guide-content"><h1>PRICEB.TC FAQ</h1>
       <p>Bitcoin price source, timestamps, data status, currencies and access.</p>
       <div class="faq-section">${faq.map(({ question, answer, links }) => `<details><summary>${escapeHtml(question)}</summary><p class="faq-answer">${escapeHtml(answer)}</p>${links.length ? `<p>${links.map(([href, label]) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`).join(" · ")}</p>` : ""}</details>`).join("")}</div>
-      <nav aria-label="FAQ sources"><a href="/">Free Bitcoin Terminal</a> · <a href="/price">BTC Spot</a> · <a href="/methodology">Price methodology</a> · <a href="/api">API documentation</a> · <a href="/llms.txt">Agent reference</a></nav>
+      <nav aria-label="FAQ sources"><a href="/">BTC Spot</a> · <a href="/terminal">Free Bitcoin Terminal</a> · <a href="/methodology">Price methodology</a> · <a href="/api">API documentation</a> · <a href="/llms.txt">Agent reference</a></nav>
     </main><footer class="public-footer"><a href="/">PRICEB.TC · Bitcoin, in view.</a><a href="/about">About</a><a href="/faq" aria-current="page">FAQ</a><a href="/rules">Rules</a></footer>
   </div>`;
 }
@@ -179,7 +179,7 @@ function aboutPage() {
       <p>${escapeHtml(siteContent.home.summary)}</p>
       <section><h2>Source and timestamps</h2><p>PRICEB.TC provides a timestamped Bitcoin price sourced from Coinbase Exchange (market BTC-USD). The homepage, website widgets and public JSON API use the same observation.</p><p>Check the market timestamp and live or stale status before quoting a price. The market timestamp identifies the observation time; the service reception time is separate. Read <a href="/methodology">price source and updates</a> for methodology and freshness.</p></section>
       <section><h2>What this price means</h2><p>This is one exchange observation, not a global average Bitcoin price. Other currencies are indicative daily FX conversions. PRICEB.TC provides market information, not financial advice.</p></section>
-      <section><h2>Use PRICEB.TC</h2><ul><li><a href="/">PRICEB.TC Terminal</a> — 19-panel free Bitcoin Bloomberg Terminal, Market Heatmap, interactive ticker charts, Forex, commodities, earnings/IPOs &amp; macro PWA.</li><li><a href="/price">Bitcoin price now</a> — the current observation and Top 21 sponsors for readers.</li><li><a href="/api">Bitcoin Price API</a> — JSON fields, timestamps and errors.</li><li><a href="/openapi.json">OpenAPI 3.1 Spec</a> &amp; <a href="/llms.txt">Agent reference (llms.txt)</a> — machine-readable API &amp; agent docs.</li><li><a href="/studio">Widget Studio</a> — website widgets and transparent OBS overlays.</li><li><a href="/rules">Sponsor rules</a> — participation and payment information.</li></ul></section>
+      <section><h2>Use PRICEB.TC</h2><ul><li><a href="/">Bitcoin price now</a> — calm, live BTC spot observation in 160+ currencies, history chart, and Top 21 sponsors.</li><li><a href="/terminal">PRICEB.TC Terminal</a> — 23-panel free Bitcoin Bloomberg Terminal, Market Heatmap, interactive ticker charts, Forex, commodities, earnings/IPOs &amp; macro PWA.</li><li><a href="/api">Bitcoin Price API</a> — JSON fields, timestamps and errors.</li><li><a href="/openapi.json">OpenAPI 3.1 Spec</a> &amp; <a href="/llms.txt">Agent reference (llms.txt)</a> — machine-readable API &amp; agent docs.</li><li><a href="/studio">Widget Studio</a> — website widgets and transparent OBS overlays.</li><li><a href="/rules">Sponsor rules</a> — participation and payment information.</li></ul></section>
       <section><h2>Contact</h2><p>For inquiries, operational problems or content reports, email <a href="mailto:${escapeHtml(siteContent.contactEmail)}">${escapeHtml(siteContent.contactEmail)}</a>.</p></section>
     </article></main>
     <footer class="public-footer"><a href="/">PRICEB.TC · Bitcoin, in view.</a><a href="/about" aria-current="page">About</a><a href="/faq">FAQ</a><a href="/api">Bitcoin Price API</a><a href="/rules">Rules</a></footer>
@@ -411,12 +411,12 @@ const pages = [
     fallback: `<main id="main-content"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></main>`,
   })),
   {
-    filename: "index.html",
+    filename: "terminal/index.html",
     metadata: {
       title: "Free Bitcoin Bloomberg Terminal — 23-Panel Live Crypto, Stocks & Macro Workspace | PRICEB.TC",
       description:
         "Free, zero-account Bitcoin Bloomberg Terminal & installable PWA with 23 zero-scroll Bento panels: Market Heatmap, Forex Cross-Rates Matrix, interactive multi-symbol stock/FX/futures chart, Watchlist, commodities futures, Digital Credit, SEC EDGAR filings, FRED US Macro, BTC Options, Nasdaq earnings & IPOs, financial newswires, Polymarket odds, BTC treasuries, geopolitics, cyber/AI threats, and broadcast OBS panel overlays.",
-      canonical: `${origin}/`,
+      canonical: `${origin}/terminal`,
       ogImage: `${origin}/og-terminal.png`,
       ogImageAlt: "PRICEB.TC Free Bitcoin Bloomberg Terminal — 23 live panels, Market Heatmap, FX Cross-Rates Matrix, interactive symbol charts, Polymarket odds, BTC treasuries, macro & geopolitics",
       robots: "index,follow,max-image-preview:large",
@@ -586,20 +586,13 @@ const pages = [
     fallback: route === "rules" ? `<div class="public-site"><header class="public-header site-header">${brandMarkup()}<nav aria-label="Primary navigation"><a href="/price">Price</a><a href="/sponsors#claim">Sponsors</a><a href="/api">API</a><a class="header-nav-studio" href="/studio">Studio</a></nav><a class="header-quiet" href="/sponsors#claim">Claim</a></header><main class="public-main guide-content"><p class="eyebrow">Soft-OPEN Top 21 · crypto only</p><h1>Sponsor rules</h1>${rulesSections}</main><footer class="public-footer"><a href="/about">About</a><a href="/faq">FAQ</a><a href="/">PRICEB.TC · Bitcoin, in view.</a><a href="/rules" aria-current="page">Rules</a><a href="mailto:${escapeHtml(siteContent.contactEmail)}">${escapeHtml(siteContent.contactEmail)}</a></footer></div>` : `<main><h1>Sats Bid</h1><p>Pay sats. Take the spot. Someone else can take it from you.</p><a href="/">Live Bitcoin price</a></main>`,
   })),
   {
-    filename: "price/index.html",
+    filename: "index.html",
     metadata: {
       title: siteContent.home.title,
       description: siteContent.home.description,
-      canonical: `${origin}/price`,
+      canonical: `${origin}/`,
       robots: "index,follow,max-image-preview:large",
-      structuredData: {
-        ...websiteSchema,
-        "@graph": websiteSchema["@graph"].map((node) =>
-          node["@type"] === "WebPage"
-            ? { ...node, "@id": `${origin}/price#webpage`, url: `${origin}/price` }
-            : node,
-        ),
-      },
+      structuredData: websiteSchema,
     },
     fallback: homeFallback(),
   },
@@ -662,7 +655,7 @@ process.stdout.write(`Prepared route-specific HTML in ${outputDirectory}\n`);
 
 const sitemapMeta = {
   "/": { changefreq: "always", priority: "1.0" },
-  "/price": { changefreq: "always", priority: "0.95" },
+  "/terminal": { changefreq: "always", priority: "0.95" },
   "/free-bloomberg-terminal-alternative": { changefreq: "weekly", priority: "0.95" },
   "/bitcoin-bloomberg-terminal": { changefreq: "weekly", priority: "0.9" },
   "/crypto-stock-market-heatmap": { changefreq: "weekly", priority: "0.85" },

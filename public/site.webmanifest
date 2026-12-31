@@ -19,17 +19,17 @@
   ],
   "shortcuts": [
     {
-      "name": "Bitcoin Terminal",
-      "short_name": "Terminal",
-      "description": "Open the 23-panel free Bitcoin Bloomberg Terminal",
+      "name": "Live BTC Price",
+      "short_name": "Price",
+      "description": "Calm live BTC/USD spot index & 160+ FX converter",
       "url": "/?source=pwa",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "BTC Spot & Sponsors",
-      "short_name": "BTC Spot",
-      "description": "Live BTC/USD spot index & 160+ FX converter",
-      "url": "/price?source=pwa",
+      "name": "Bitcoin Terminal",
+      "short_name": "Terminal",
+      "description": "Open the 23-panel free Bitcoin Bloomberg Terminal",
+      "url": "/terminal?source=pwa",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {

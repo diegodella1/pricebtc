@@ -59,20 +59,36 @@ interface StudioPresetPack {
 
 const STUDIO_PRESET_PACKS: ReadonlyArray<StudioPresetPack> = [
   {
+    id: "btc-corner",
+    label: "Clean OBS Spot",
+    badge: "Alpha BTC",
+    mode: "overlay",
+    backdrop: "checker",
+    patch: { module: "btc-price", layout: "corner", background: "transparent", theme: "dark", showChart: true },
+  },
+  {
     id: "bloomberg-tape",
-    label: "Bloomberg Tape",
+    label: "Broadcast Ribbon",
     badge: "1920×64",
     mode: "overlay",
     backdrop: "video",
     patch: { module: "ribbon", skin: "bloom", surfaceMode: "glass", opacity: 80, legibilityShadow: true, unit: "usd" },
   },
   {
-    id: "btc-corner",
-    label: "BTC Corner Bug",
-    badge: "1:1 Alpha",
+    id: "trader-flow",
+    label: "Whale Flow",
+    badge: "L2 Book",
     mode: "overlay",
-    backdrop: "checker",
-    patch: { module: "btc-price", layout: "corner", background: "transparent", theme: "dark", showChart: true },
+    backdrop: "video",
+    patch: { module: "order-flow", skin: "dark", surfaceMode: "glass", opacity: 76, unit: "usd", showHeader: true, legibilityShadow: true },
+  },
+  {
+    id: "web-card",
+    label: "Website Embed Card",
+    badge: "Iframe",
+    mode: "embed",
+    backdrop: "light",
+    patch: { module: "btc-price", layout: "card", background: "solid", theme: "light", showChart: true },
   },
   {
     id: "digital-credit",
@@ -91,14 +107,6 @@ const STUDIO_PRESET_PACKS: ReadonlyArray<StudioPresetPack> = [
     patch: { module: "forex-matrix", skin: "dark", surfaceMode: "glass", opacity: 72, filter: "5x5", showHeader: true, legibilityShadow: true },
   },
   {
-    id: "trader-flow",
-    label: "Whale Flow",
-    badge: "L2 Book",
-    mode: "overlay",
-    backdrop: "video",
-    patch: { module: "order-flow", skin: "dark", surfaceMode: "glass", opacity: 76, unit: "usd", showHeader: true, legibilityShadow: true },
-  },
-  {
     id: "macro-fred",
     label: "US Macro FRED",
     badge: "ECST",
@@ -113,14 +121,6 @@ const STUDIO_PRESET_PACKS: ReadonlyArray<StudioPresetPack> = [
     mode: "overlay",
     backdrop: "checker",
     patch: { module: "predictions", skin: "dark", surfaceMode: "glass", opacity: 72, filter: "all", showHeader: true, legibilityShadow: true },
-  },
-  {
-    id: "web-card",
-    label: "Website Card",
-    badge: "Embed",
-    mode: "embed",
-    backdrop: "light",
-    patch: { module: "btc-price", layout: "card", background: "solid", theme: "light", showChart: true },
   },
 ];
 
@@ -349,7 +349,7 @@ export function StudioPage() {
       <header className="studio-header">
         <Brand compact />
         <h1 className="studio-header__title" translate="no">Widget Studio</h1>
-        <a href="/" aria-label="Exit Studio">← Back to terminal</a>
+        <a href="/" aria-label="Exit Studio">← Back to price</a>
       </header>
 
       <nav className="studio-tabs" role="tablist" aria-label="Studio sections">
