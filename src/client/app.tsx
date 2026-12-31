@@ -18,7 +18,7 @@ const ArchivePage = lazy(() => import("./sats-bid/archive.js"));
 const RulesPage = lazy(() => import("./sats-bid/rules.js"));
 const AdminPage = lazy(() => import("./sats-bid/admin.js"));
 
-function BidRedirect({ target }: { target: string }) {
+function RouteRedirect({ target }: { target: string }) {
   useEffect(() => {
     window.location.replace(target);
   }, [target]);
@@ -30,7 +30,11 @@ export function App() {
 
   if (path === "/bid" || path.startsWith("/bid/")) {
     const newPath = path.replace(/^\/bid/, "/sponsors");
-    return <BidRedirect target={newPath + window.location.search} />;
+    return <RouteRedirect target={newPath + window.location.search + window.location.hash} />;
+  }
+
+  if (path === "/price") {
+    return <RouteRedirect target={`/${window.location.search}${window.location.hash}`} />;
   }
 
   let view: React.ReactNode;
@@ -56,12 +60,12 @@ export function App() {
             ? <AdminPage />
             : <ArchivePage />;
     }
-  } else if (path === "/" || path === "/terminal") {
-    loadingLabel = "Loading PRICEB.TC Terminal…";
-    view = <TerminalPage />;
-  } else if (path === "/price") {
+  } else if (path === "/") {
     loadingLabel = "Loading BTC Spot…";
     view = <HomePage />;
+  } else if (path === "/terminal") {
+    loadingLabel = "Loading PRICEB.TC Terminal…";
+    view = <TerminalPage />;
   } else if (path === "/api") {
     view = <ApiPage />;
   } else if (path === "/price-history") {

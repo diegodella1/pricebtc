@@ -12,7 +12,7 @@ export async function verifyRelease(base, directory, { legacy = false } = {}) {
   if (!(Date.now() - Date.parse(health.market.lastUpdateAt) < 15_000)) throw new Error("Market data is stale");
   const expected = readFileSync(`${directory}/client/index.html`, "utf8").match(/\/assets\/index-[\w-]+\.js/)?.[0];
   if (!expected) throw new Error("Build has no entry asset");
-  const pages = legacy ? ["/", "/studio"] : ["/", "/studio", "/api", "/terms", "/privacy", "/status", "/pricing", "/sponsors", "/bid"];
+  const pages = legacy ? ["/", "/studio"] : ["/", "/terminal", "/studio", "/api", "/terms", "/privacy", "/status", "/pricing", "/sponsors", "/bid"];
   for (const path of pages) {
     const html = await (await request(path)).text();
     if (!html.includes(expected)) throw new Error(`${path}: wrong release asset`);

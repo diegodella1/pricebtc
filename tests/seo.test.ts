@@ -18,15 +18,15 @@ async function frontend(snapshot: MarketSnapshot | null, state: "live" | "degrad
   const previous = process.env.PRICEBTC_FRONTEND_DIR;
   process.env.PRICEBTC_FRONTEND_DIR = root;
   cleanup.push(async () => { if (previous === undefined) delete process.env.PRICEBTC_FRONTEND_DIR; else process.env.PRICEBTC_FRONTEND_DIR = previous; await rm(root, { recursive: true }); });
-  await writeFile(join(root, "index.html"), applicationShell);
+  await writeFile(join(root, "index.html"), priceShell);
+  await mkdir(join(root, "terminal"));
+  await writeFile(join(root, "terminal/index.html"), applicationShell);
   await mkdir(join(root, "api"));
   await writeFile(join(root, "api/index.html"), apiShell);
   await mkdir(join(root, "about"));
   await writeFile(join(root, "about/index.html"), '<html lang="en"><h1>About PRICEB.TC</h1></html>');
   await mkdir(join(root, "faq"));
   await writeFile(join(root, "faq/index.html"), '<html lang="en"><h1>PRICEB.TC FAQ</h1></html>');
-  await mkdir(join(root, "price"));
-  await writeFile(join(root, "price/index.html"), priceShell);
   for (const name of ["robots.txt", "sitemap.xml", "llms.txt", "openapi.json"]) await writeFile(join(root, name), "public");
   const app = buildApp({
     plausible: new PlausibleService(),
@@ -179,35 +179,35 @@ describe("crawlable price documents", () => {
     expect(ogMatch1?.[1]).not.toBe(ogMatch2?.[1]);
   });
 
-  it("serves /terminal.md as live no-store Markdown with canonical link to /", async () => {
+  it("serves /terminal.md as live no-store Markdown with canonical link to /terminal", async () => {
     const timestamp = new Date().toISOString();
     const app = await frontend({ priceUsd: "95123.45", change24h: 1.8, marketTimestamp: timestamp, receivedAt: timestamp, sequence: 1, high24h: null, low24h: null, volume24h: null });
     const response = await app.inject("/terminal.md");
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toContain("text/markdown");
     expect(response.headers["cache-control"]).toBe("no-store");
-    expect(response.headers.link).toContain("https://priceb.tc/");
+    expect(response.headers.link).toContain("https://priceb.tc/terminal");
     expect(response.body).toContain("PRICEB.TC Free Bitcoin Bloomberg Terminal");
     expect(response.body).toContain("$95,123.45");
   });
 
-  it("injects live SSR snapshot into / (Terminal Home), redirects /terminal to /, and serves /price", async () => {
+  it("serves calm BTC Spot at /, injects live SSR snapshot into /terminal, and redirects /price to /", async () => {
     const timestamp = new Date().toISOString();
     const app = await frontend({ priceUsd: "95123.45", change24h: 1.8, marketTimestamp: timestamp, receivedAt: timestamp, sequence: 1, high24h: null, low24h: null, volume24h: null });
-    const response = await app.inject("/");
-    expect(response.statusCode).toBe(200);
-    expect(response.headers.link).toContain("https://priceb.tc/terminal.md");
-    expect(response.body).toContain("Live Market &amp; Terminal Snapshot");
-    expect(response.body).toContain("$95,123.45");
-    expect(response.body).toContain("35.1 oz");
-    expect(response.body).not.toContain("<!--TERMINAL_SNAPSHOT-->");
-
-    const legacy = await app.inject("/terminal?preset=equities&skin=bloom");
-    expect(legacy.statusCode).toBe(308);
-    expect(legacy.headers.location).toBe("/?preset=equities&skin=bloom");
-
-    const spot = await app.inject("/price");
+    const spot = await app.inject("/");
     expect(spot.statusCode).toBe(200);
     expect(spot.body).toContain("$95,123.45");
+
+    const legacy = await app.inject("/price?currency=EUR");
+    expect(legacy.statusCode).toBe(308);
+    expect(legacy.headers.location).toBe("/?currency=EUR");
+
+    const terminal = await app.inject("/terminal");
+    expect(terminal.statusCode).toBe(200);
+    expect(terminal.headers.link).toContain("https://priceb.tc/terminal.md");
+    expect(terminal.body).toContain("Live Market &amp; Terminal Snapshot");
+    expect(terminal.body).toContain("$95,123.45");
+    expect(terminal.body).toContain("35.1 oz");
+    expect(terminal.body).not.toContain("<!--TERMINAL_SNAPSHOT-->");
   });
 });

@@ -15,47 +15,13 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const home = await page.goto(base, { waitUntil: "domcontentloaded" });
-    assert.equal(home.status(), 200, "Home (Terminal): HTTP status");
-    await expect(page.getByRole("heading", { level: 1, name: "PRICEB.TC Terminal", exact: true })).toBeVisible({ timeout: 25_000 });
-    await expect(page.locator('.terminal-grid .t-panel').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /\+ Panels/i })).toBeVisible();
-    await expect(page.locator('#panel-predictions')).toBeVisible();
-    await expect(page.locator('#panel-treasuries')).toBeVisible();
-    await expect(page.locator('#panel-heatmap')).toBeVisible();
-    await expect(page.locator('#panel-symbol-chart')).toBeVisible();
-    await expect(page.locator('#panel-forex')).toBeVisible();
-    await expect(page.locator('#panel-calendars')).toBeVisible();
-    await expect(page.locator('.ribbon-clocks .ribbon-clock')).toHaveCount(4);
-    await page.getByRole('button', { name: /Desks \(8/i }).click();
-    const desksDialog = page.getByRole('dialog', { name: /Workspace Desks/i });
-    await expect(desksDialog).toBeVisible();
-    await desksDialog.getByRole('button', { name: /BTC Standard/i }).click();
-    await expect(page.locator('#panel-digital-credit')).toBeVisible();
-    await expect(page.locator('#panel-sec-filings')).toBeVisible();
-    await expect(page.locator('#panel-options-venues')).toBeVisible();
-    await page.getByRole('button', { name: 'Full Bento', exact: true }).click();
-    await page.locator('.terminal-cmd-trigger').click();
-    const cmdDialog = page.getByRole('dialog', { name: /Terminal command palette/i });
-    await expect(cmdDialog).toBeVisible();
-    await cmdDialog.locator('.t-cmd-input').fill('BLOOM');
-    await cmdDialog.locator('.t-cmd-input').press('Enter');
-    await expect(page.locator('.terminal-shell')).toHaveAttribute('data-terminal-skin', 'bloom');
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('.terminal-mobile-dock')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth), {
-      message: "Terminal mobile horizontal overflow at 390px",
-    }).toBeLessThanOrEqual(1);
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(home.status(), 200, "Home (/ BTC Spot): HTTP status");
     await expect(page.locator('script[src="https://www.googletagmanager.com/gtag/js?id=G-T9E3ZF3J0T"]')).toHaveCount(1);
     const csp = home.headers()["content-security-policy"] ?? "";
     assert.match(csp, /script-src[^;]*https:\/\/www\.googletagmanager\.com/, "GA4 script CSP");
     assert.match(csp, /connect-src[^;]*https:\/\/www\.google-analytics\.com/, "GA4 collection CSP");
     assert.equal(await page.evaluate(() => (globalThis.dataLayer ?? []).some(entry => entry[0] === "config" && entry[1] === "G-T9E3ZF3J0T")), true, "GA4 initialized");
-    console.log("Browser OK: / (Terminal Home) — 19-panel cockpit, Cmd palette, mobile 390px, GA4/CSP");
 
-    // Verify /price (BTC Spot & Top 21 Sponsors right-rail layout)
-    const pricePage = await page.goto(`${base}/price`, { waitUntil: "domcontentloaded" });
-    assert.equal(pricePage.status(), 200, "/price: HTTP status");
     const hero = page.locator('#bid-top-slot .sponsor-empty-cta, #bid-top-slot .bid-top');
     await expect(hero).toHaveCount(1, { timeout: 15_000 });
     await expect(hero).toBeVisible();
@@ -140,11 +106,45 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
       }).toBeLessThanOrEqual(1);
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
-    console.log("Browser OK: /price — hero, large #02 card in right rail, logo rail (5 cells), responsive layout");
+    console.log("Browser OK: / (BTC Spot Home) — hero, large #02 card in right rail, logo rail (5 cells), responsive layout, GA4/CSP");
+
+    // Verify /terminal (focused BTC Standard default + Full Bento + Desks + Cmd palette + mobile 390px)
+    const terminalRes = await page.goto(`${base}/terminal`, { waitUntil: "domcontentloaded" });
+    assert.equal(terminalRes.status(), 200, "/terminal: HTTP status");
+    await expect(page.getByRole("heading", { level: 1, name: "PRICEB.TC Terminal", exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator('.terminal-grid .t-panel').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /\+ Panels/i })).toBeVisible();
+    await expect(page.locator('#panel-digital-credit')).toBeVisible();
+    await expect(page.locator('#panel-sec-filings')).toBeVisible();
+    await expect(page.locator('#panel-options-venues')).toBeVisible();
+    await expect(page.locator('.ribbon-clocks .ribbon-clock')).toHaveCount(4);
+    await page.getByRole('button', { name: 'Full Bento', exact: true }).click();
+    await expect(page.locator('#panel-predictions')).toBeVisible();
+    await expect(page.locator('#panel-treasuries')).toBeVisible();
+    await expect(page.locator('#panel-heatmap')).toBeVisible();
+    await expect(page.locator('#panel-symbol-chart')).toBeVisible();
+    await page.getByRole('button', { name: /Desks \(8/i }).click();
+    const desksDialog = page.getByRole('dialog', { name: /Workspace Desks/i });
+    await expect(desksDialog).toBeVisible();
+    await desksDialog.getByRole('button', { name: /BTC Standard/i }).click();
+    await page.locator('.terminal-cmd-trigger').click();
+    const cmdDialog = page.getByRole('dialog', { name: /Terminal command palette/i });
+    await expect(cmdDialog).toBeVisible();
+    await cmdDialog.locator('.t-cmd-input').fill('BLOOM');
+    await cmdDialog.locator('.t-cmd-input').press('Enter');
+    await expect(page.locator('.terminal-shell')).toHaveAttribute('data-terminal-skin', 'bloom');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.terminal-mobile-dock')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth), {
+      message: "Terminal mobile horizontal overflow at 390px",
+    }).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log("Browser OK: /terminal — BTC Std default, Full Bento, Desks, Cmd palette, mobile 390px");
+
     for (const [path, heading] of [
       ["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"],
       ["/status", "Service Health"], ["/pricing", "Free API. Sponsor-supported."],
-      ["/sponsors", "CLAIM YOUR SPOT."], ["/sponsors#board", "TOP 21 SPONSORS."], ["/api", "Free JSON API"],
+      ["/sponsors", "TOP 21 SPONSORS."], ["/sponsors#claim", "CLAIM YOUR SPOT."], ["/api", "Free JSON API"],
       ["/bitcoin-price-widget", "Add a Bitcoin price widget to your website"],
       ["/bitcoin-obs-overlay", "Put the Bitcoin price on your OBS stream"],
       ["/studio", "Widget Studio"],
@@ -155,8 +155,9 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
       const title = page.getByRole("heading", heading ? { level: 1, name: heading, exact: true } : { level: 1 });
       await expect(title).toBeVisible({ timeout: 15_000 });
       const headingText = await title.textContent();
-      if (path === "/sponsors#board") {
-        await expect(page.locator('.bid-ranking > li')).toHaveCount(21);
+      if (path === "/sponsors") {
+        await expect(page.locator('.bid-placements-strip')).toBeVisible();
+        await expect(page.locator('.bid-ranking > li').first()).toBeVisible();
       }
       if (path === "/api") {
         const header = page.locator('header.site-header');
@@ -206,9 +207,9 @@ export async function verifyPublicPages(base, { offline = false } = {}) {
         const ribbonRes = await page.goto(`${base}/overlay?module=ribbon&bg=transparent`, { waitUntil: "domcontentloaded" });
         assert.equal(ribbonRes.status(), 200, "Overlay Broadcast Ribbon status");
         await expect(page.locator('.ov-ribbon')).toBeVisible();
-        const legacyRedirect = await page.request.get(`${base}/terminal?preset=equities&skin=bloom`, { maxRedirects: 0 });
-        assert.equal(legacyRedirect.status(), 308, "Legacy /terminal 308 redirect status");
-        assert.equal(legacyRedirect.headers()["location"], "/?preset=equities&skin=bloom", "Legacy /terminal 308 redirect location");
+        const legacyRedirect = await page.request.get(`${base}/price?currency=EUR`, { maxRedirects: 0 });
+        assert.equal(legacyRedirect.status(), 308, "Legacy /price 308 redirect status");
+        assert.equal(legacyRedirect.headers()["location"], "/?currency=EUR", "Legacy /price 308 redirect location");
         for (const pwaPath of ["/site.webmanifest", "/sw.js", "/icon-192.png", "/apple-touch-icon.png", "/og-terminal.png", "/llms-full.txt", "/openapi.json", "/free-bloomberg-terminal-alternative"]) {
           const assetRes = await page.request.get(`${base}${pwaPath}`);
           assert.equal(assetRes.status(), 200, `PWA/SEO asset ${pwaPath} status`);

@@ -50,8 +50,8 @@ describe("generated SEO documents", () => {
     expect(document.querySelector('meta[name="twitter:image"]')?.getAttribute("content")).toBe(ogImage);
     expect(html).not.toContain("og-image.png?");
     expect(ogImage).not.toContain("og-bitcoin-price");
-    const priceHtml = await readFile(join(root, "price/index.html"), "utf8");
-    expect(priceHtml).toContain("og-bitcoin-price.png");
+    const homeHtml = await readFile(join(root, "index.html"), "utf8");
+    expect(homeHtml).toContain("og-bitcoin-price.png");
   });
   it("matches all visible FAQ answers to its structured data and makes the page discoverable", async () => {
     const html = await readFile(join(root, "faq/index.html"), "utf8");
@@ -92,15 +92,16 @@ describe("generated SEO documents", () => {
       const json = document.querySelector('script[type="application/ld+json"]');
       if (json) { const schema = JSON.parse(json.textContent!); expect(JSON.stringify(schema)).not.toContain('"@type":"Product"'); }
       if (path === "/") {
-        expect(document.title).toContain("Free Bitcoin Bloomberg Terminal");
+        expect(document.title).toBe("Bitcoin Price Now — Live BTC Price | PRICEB.TC");
         expect(json?.textContent).toContain('"Organization"');
-        expect(document.querySelector('link[type="text/markdown"]')?.getAttribute("href")).toBe("https://priceb.tc/terminal.md");
-        expect(html).toContain("<!--TERMINAL_SNAPSHOT-->");
+        expect(document.querySelector('link[type="text/markdown"]')?.getAttribute("href")).toBe("https://priceb.tc/bitcoin-price.md");
         expect(html).toContain("<!--PRICE_SNAPSHOT-->");
         expect(html).toContain('href="/api"');
       }
-      if (path === "/price") {
-        expect(document.title).toBe("Bitcoin Price Now — Live BTC Price | PRICEB.TC");
+      if (path === "/terminal") {
+        expect(document.title).toContain("Free Bitcoin Bloomberg Terminal");
+        expect(document.querySelector('link[type="text/markdown"]')?.getAttribute("href")).toBe("https://priceb.tc/terminal.md");
+        expect(html).toContain("<!--TERMINAL_SNAPSHOT-->");
         expect(html).toContain("<!--PRICE_SNAPSHOT-->");
       }
       if (path === "/about" || path === "/faq" || (manifest.guides.some(g => g.path === path) && path !== "/methodology")) expect(document.querySelector('script[type="module"]')).toBeNull();
@@ -178,7 +179,7 @@ describe("generated SEO documents", () => {
       const html = await readFile(join(root, path.slice(1) + "/index.html"), "utf8");
       const document = new DOMParser().parseFromString(html, "text/html");
       const navLinks = [...document.querySelectorAll('header nav a')].map(a => a.textContent);
-      expect(navLinks, `${path} header nav must have Price, Sponsors, API, Studio`).toEqual(["Price", "Sponsors", "API", "Studio"]);
+      expect(navLinks, `${path} header nav must have Price, Terminal, Studio, API, Sponsors`).toEqual(["Price", "Terminal", "Studio", "API", "Sponsors"]);
       expect(document.querySelector('header nav a.header-nav-studio[href="/studio"]')?.textContent, `${path} Studio must be accent nav button`).toBe("Studio");
       expect(document.querySelector('header a.header-quiet[href="/sponsors#claim"]')?.textContent, `${path} header must have quiet Claim CTA`).toBe("Claim");
       expect(document.querySelector('main a.action-link[href="/sponsors#claim"]')?.textContent, `${path} must have primary claim CTA`).toContain("Claim a Top 21 sponsor slot");
@@ -202,11 +203,16 @@ describe("generated SEO documents", () => {
     expect(obsHtml).toContain("Overlay exports are not sponsor placements");
   });
 
-  it("publishes / (Terminal Home), /price, and /bitcoin-bloomberg-terminal with SEO, AEO, GEO, and PWA metadata", async () => {
-    const terminalHtml = await readFile(join(root, "index.html"), "utf8");
+  it("publishes / (BTC Price Home), /terminal, and /bitcoin-bloomberg-terminal with SEO, AEO, GEO, and PWA metadata", async () => {
+    const homeHtml = await readFile(join(root, "index.html"), "utf8");
+    const homeDoc = new DOMParser().parseFromString(homeHtml, "text/html");
+    expect(homeDoc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://priceb.tc/");
+    expect(homeDoc.querySelector('link[type="text/markdown"]')?.getAttribute("href")).toBe("https://priceb.tc/bitcoin-price.md");
+
+    const terminalHtml = await readFile(join(root, "terminal/index.html"), "utf8");
     const doc = new DOMParser().parseFromString(terminalHtml, "text/html");
     expect(doc.title).toContain("Bitcoin Bloomberg Terminal");
-    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://priceb.tc/");
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://priceb.tc/terminal");
     expect(doc.querySelector('link[type="text/markdown"]')?.getAttribute("href")).toBe("https://priceb.tc/terminal.md");
     expect(doc.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe("https://priceb.tc/og-terminal.png");
     expect(doc.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href")).toBe("/apple-touch-icon.png");
@@ -216,11 +222,6 @@ describe("generated SEO documents", () => {
     expect(graphTypes).toContain("WebApplication");
     expect(graphTypes).toContain("Dataset");
     expect(graphTypes).toContain("FAQPage");
-
-    const priceHtml = await readFile(join(root, "price/index.html"), "utf8");
-    const priceDoc = new DOMParser().parseFromString(priceHtml, "text/html");
-    expect(priceDoc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://priceb.tc/price");
-    expect(priceDoc.querySelector('link[type="text/markdown"]')?.getAttribute("href")).toBe("https://priceb.tc/bitcoin-price.md");
 
     const guideHtml = await readFile(join(root, "bitcoin-bloomberg-terminal/index.html"), "utf8");
     const guideDoc = new DOMParser().parseFromString(guideHtml, "text/html");
@@ -248,7 +249,7 @@ describe("generated SEO documents", () => {
 
     const sitemap = await readFile(join(root, "sitemap.xml"), "utf8");
     expect(sitemap).toMatch(/<loc>https:\/\/priceb\.tc\/<\/loc><lastmod>\d{4}-\d{2}-\d{2}<\/lastmod><changefreq>always<\/changefreq><priority>1\.0<\/priority>/);
-    expect(sitemap).toMatch(/<loc>https:\/\/priceb\.tc\/price<\/loc><lastmod>\d{4}-\d{2}-\d{2}<\/lastmod><changefreq>always<\/changefreq><priority>0\.95<\/priority>/);
+    expect(sitemap).toMatch(/<loc>https:\/\/priceb\.tc\/terminal<\/loc><lastmod>\d{4}-\d{2}-\d{2}<\/lastmod><changefreq>always<\/changefreq><priority>0\.95<\/priority>/);
     expect(sitemap).toContain("https://priceb.tc/free-bloomberg-terminal-alternative");
   });
 });

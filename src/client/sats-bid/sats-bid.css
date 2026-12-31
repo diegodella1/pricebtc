@@ -2217,3 +2217,35 @@
     grid-template-columns: 1fr;
   }
 }
+
+.bid-placements-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 24px;
+}
+.bid-placements-strip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--bid-line);
+  background: var(--bid-white);
+}
+.bid-placements-strip strong {
+  font: 700 12px/1.2 var(--font-mono, monospace);
+  color: var(--bid-accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bid-placements-strip span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--bid-ink);
+}
+@media (max-width: 720px) {
+  .bid-placements-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
